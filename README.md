@@ -283,7 +283,12 @@ uv run vllm-rag eval compare v0_baseline v2   # paired bootstrap deltas between 
 Metrics are record-level recall@k and MRR@10 with bootstrap 95% CIs, and comparisons between
 runs are *paired*. A question's own issue is always excluded from its results (leakage
 guard). `data/eval/label_sheet.csv` holds 250 stratified real questions for hand labelling;
-that set becomes the held-out test.
+that set becomes the held-out test. See [docs/labelling.md](docs/labelling.md) for the guide.
+
+```bash
+uv run vllm-rag eval suggest-candidates   # pooled BM25 + dense + thread-linked candidate sources
+uv run vllm-rag eval import-labels        # validate the filled sheet -> data/eval/hand_labelled.jsonl
+```
 
 **Results so far** (MRR@10, v0 → v2; details and CIs in [docs/experiments.md](docs/experiments.md))
 
@@ -326,10 +331,12 @@ src/vllm_rag/ingest/
   noise.py versions.py roles.py
   eval_pool.py manifest.py schema.py config.py
 src/vllm_rag/rag/            chunking, indexes (BM25/dense/RRF), query cleaning, reranking, build
-src/vllm_rag/evals/          eval-set derivation, metrics + bootstrap, runner, paired compare
+src/vllm_rag/evals/          eval-set derivation, label sheet round trip, metrics + bootstrap,
+                             runner, paired compare
 config/rag.yaml              Phase 2 config (pinned models, chunk sizes, retrieval)
 config/experiments/          one small YAML diff per experiment (inherits rag.yaml)
 docs/experiments.md          experiment log: hypothesis, change, paired result, decision
+docs/labelling.md            hand-labelling guide for the held-out test set
 tests/                       pytest, mocked transport + fixtures, no network
 ```
 

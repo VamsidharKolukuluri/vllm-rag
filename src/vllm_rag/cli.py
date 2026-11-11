@@ -234,20 +234,26 @@ def index_build(config: RagConfigOpt = Path("config/rag.yaml")) -> None:
     typer.echo(json.dumps({k: manifest[k] for k in ("chunks", "dense") if k in manifest}, indent=1))
 
 
+CorpusConfigOpt = Annotated[Path, typer.Option(help="Phase 1 config (for the vLLM clone)")]
+
+
+def _mkdocs_yaml(corpus_config: Path) -> str | None:
+    """mkdocs.yaml at the newest pinned tag: its redirect map resolves old docs URLs."""
+    corpus_cfg = load_config(corpus_config)
+    repo = VllmRepo(corpus_cfg.paths.repo_dir, f"https://github.com/{corpus_cfg.repo}.git")
+    return repo.read_file(corpus_cfg.docs.tags[-1], "mkdocs.yaml")
+
+
 @eval_app.command("build-sets")
 def eval_build_sets(
     config: RagConfigOpt = Path("config/rag.yaml"),
-    corpus_config: Annotated[Path, typer.Option(help="Phase 1 config (for the vLLM clone)")] = Path(
-        "config/corpus.yaml"
-    ),
+    corpus_config: CorpusConfigOpt = Path("config/corpus.yaml"),
 ) -> None:
     """Derive eval sets from the corpus and write the hand-labelling sheet."""
     from .evals.datasets import build_eval_sets
 
     cfg = _rag(config)
-    corpus_cfg = load_config(corpus_config)
-    repo = VllmRepo(corpus_cfg.paths.repo_dir, f"https://github.com/{corpus_cfg.repo}.git")
-    mkdocs_yaml = repo.read_file(corpus_cfg.docs.tags[-1], "mkdocs.yaml")
+    mkdocs_yaml = _mkdocs_yaml(corpus_config)
     stats = build_eval_sets(
         cfg.corpus_dir,
         cfg.eval_dir,
@@ -258,6 +264,56 @@ def eval_build_sets(
         cfg.evals.label_sheet_size,
     )
     typer.echo(json.dumps(stats, indent=1))
+
+
+@eval_app.command("suggest-candidates")
+def eval_suggest_candidates(
+    config: RagConfigOpt = Path("config/rag.yaml"),
+    per_retriever: Annotated[int, typer.Option(help="Top sources per retriever per source type")] = 3,
+) -> None:
+    """Fill the label sheet's `candidates` column with pooled BM25 + dense sources (unlabelled rows only)."""
+    from .evals.labels import suggest_candidates
+
+    cfg = _rag(config)
+    typer.echo(json.dumps(suggest_candidates(cfg, cfg.eval_dir / "label_sheet.csv", per_retriever)))
+
+
+@eval_app.command("import-labels")
+def eval_import_labels(
+    config: RagConfigOpt = Path("config/rag.yaml"),
+    corpus_config: CorpusConfigOpt = Path("config/corpus.yaml"),
+) -> None:
+    """Validate the filled label sheet and write data/eval/hand_labelled.jsonl (exit 1 on errors)."""
+    from .evals.datasets import docs_path_resolver, load_redirects
+    from .evals.labels import import_labels, read_sheet
+    from .ingest.schema import read_jsonl, write_jsonl
+
+    cfg = _rag(config)
+    docs = read_jsonl(cfg.corpus_dir / "docs.jsonl")
+    doc_paths = {d["metadata"]["path"] for d in docs}
+    record_ids = {
+        r["id"]
+        for name in ("issues", "discussions", "release_notes")
+        for r in read_jsonl(cfg.corpus_dir / f"{name}.jsonl")
+    }
+    resolve = docs_path_resolver(
+        {p.removeprefix("docs/") for p in doc_paths}, load_redirects(_mkdocs_yaml(corpus_config))
+    )
+    items, result = import_labels(
+        read_sheet(cfg.eval_dir / "label_sheet.csv"),
+        {c["id"]: c for c in read_jsonl(cfg.corpus_dir / "eval_candidates.jsonl")},
+        doc_paths,
+        record_ids,
+        resolve,
+        cfg.evals.max_query_chars,
+    )
+    write_jsonl(cfg.eval_dir / "hand_labelled.jsonl", items)
+    typer.echo(json.dumps(result, indent=1))
+    if result["errors"]:
+        typer.echo(
+            f"{len(result['errors'])} rows have errors and were left out; fix them and re-run.", err=True
+        )
+        raise typer.Exit(1)
 
 
 @eval_app.command("run")

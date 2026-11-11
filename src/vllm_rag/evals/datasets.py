@@ -271,6 +271,7 @@ SHEET_FIELDS = [
     "linked_prs",
     "detected_version",
     "fixed_in",
+    "candidates",  # pooled possible sources, filled by `eval suggest-candidates`
     # to fill in by hand:
     "answerable_y_n",
     "gold_answer",
@@ -278,6 +279,7 @@ SHEET_FIELDS = [
     "applies_to_versions",
     "notes",
 ]
+LABEL_FIELDS = ("answerable_y_n", "gold_answer", "gold_sources", "applies_to_versions", "notes")
 _TOPIC = re.compile(r"^\[(?P<t>[^\]]+)\]")
 
 
@@ -329,6 +331,7 @@ def build_label_sheet(candidates: list[dict], size: int, rng: random.Random) -> 
                 "linked_prs": "; ".join(f"#{p['number']} {p['title']}" for p in r.get("linked_prs") or []),
                 "detected_version": r.get("detected_version"),
                 "fixed_in": ", ".join(r.get("fixed_in") or []),
+                "candidates": "",
                 "answerable_y_n": "",
                 "gold_answer": "",
                 "gold_sources": "",
@@ -345,6 +348,11 @@ def write_label_sheet(rows: list[dict], path: Path) -> None:
         w = csv.DictWriter(f, fieldnames=SHEET_FIELDS)
         w.writeheader()
         w.writerows(rows)
+
+
+def _sheet_has_labels(path: Path) -> bool:
+    with path.open(newline="", encoding="utf-8") as f:
+        return any(any((row.get(k) or "").strip() for k in LABEL_FIELDS) for row in csv.DictReader(f))
 
 
 # ------------------------------------------------------------------ assemble
@@ -381,6 +389,12 @@ def build_eval_sets(
     sheet = build_label_sheet(
         read_jsonl(corpus_dir / "eval_candidates.jsonl"), label_sheet_size, random.Random(seed)
     )
-    write_label_sheet(sheet, out_dir / "label_sheet.csv")
+    sheet_path = out_dir / "label_sheet.csv"
     stats["label_sheet"] = {"rows": len(sheet), "strata": len({r["stratum"] for r in sheet})}
+    if sheet_path.exists() and _sheet_has_labels(sheet_path):
+        # never overwrite hand labels; the regenerated sheet goes next to it for diffing
+        sheet_path = out_dir / "label_sheet.new.csv"
+        stats["label_sheet"]["kept_existing_labelled_sheet"] = True
+    write_label_sheet(sheet, sheet_path)
+    stats["label_sheet"]["path"] = str(sheet_path)
     return stats

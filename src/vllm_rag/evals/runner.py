@@ -4,7 +4,8 @@ Variants (how results are assembled, independent of the scoring function):
 - mixed:              one top-k over every source.
 - per_source:         a separate ranked list per source type (docs / issues / release notes),
                       e.g. a UI with "Docs" and "Related issues" sections. A set is scored on
-                      the list of its gold source type.
+                      the list of its gold source type; a hand-labelled item whose gold spans
+                      several types is scored on their union (issues + discussions = threads).
 - per_source+version: per_source, and when the *query text* names a vLLM version (Phase 1
                       detector, never the gold label) that the docs actually cover, docs are
                       restricted to it. A version outside the pinned docs (e.g. a user on 0.8.1)
@@ -30,11 +31,12 @@ from ..rag.config import RagConfig
 from ..rag.indexes import BM25Index, ChunkStore, DenseIndex, rrf
 from ..rag.query import preprocess_query
 from ..rag.rerank import Reranker
+from .labels import gold_groups
 from .metrics import aggregate, collapse_to_records, paired_delta, score_item
 
 log = logging.getLogger(__name__)
 
-SETS = ("docs_link", "engine_args_version", "release_lookup")
+SETS = ("docs_link", "engine_args_version", "release_lookup", "hand_labelled")
 RETRIEVERS = ("bm25", "dense", "hybrid")
 VARIANTS = ("mixed", "per_source", "per_source+version")
 GOLD_SOURCE = {"docs_link": "docs", "engine_args_version": "docs", "release_lookup": "release_notes"}
@@ -68,7 +70,9 @@ def run_eval(
     summary: dict[str, Any] = {"sets": {}, "split": split}
     for set_name in SETS:
         path = cfg.eval_dir / f"{set_name}.jsonl"
-        items = [it for it in read_jsonl(path) if in_split(it["id"], split)]
+        all_items = [it for it in read_jsonl(path) if in_split(it["id"], split)]
+        # unanswerable hand-labelled questions have no gold sources: Phase 3 (abstention) data
+        items = [it for it in all_items if it["gold"].get("paths") or it["gold"].get("records")]
         if not items:
             continue
         queries = [preprocess_query(it["query"], cfg.retrieval.query_mode) for it in items]
@@ -82,10 +86,13 @@ def run_eval(
             version_detected += qversion is not None
             filter_version = qversion if qversion in docs_versions else None
             version_filtered += filter_version is not None
+            sources = (
+                frozenset({GOLD_SOURCE[set_name]}) if set_name in GOLD_SOURCE else gold_groups(item["gold"])
+            )
             masks = {
                 "mixed": None,
-                "per_source": store.mask(frozenset({GOLD_SOURCE[set_name]})),
-                "per_source+version": store.mask(frozenset({GOLD_SOURCE[set_name]}), filter_version),
+                "per_source": store.mask(sources),
+                "per_source+version": store.mask(sources, filter_version),
             }
             for variant in variants:
                 mask = masks[variant]
@@ -124,6 +131,7 @@ def run_eval(
                 }
         summary["sets"][set_name] = {
             "n": len(items),
+            "n_without_gold": len(all_items) - len(items),
             "queries_with_detected_version": version_detected,
             "queries_version_filtered": version_filtered,
             "file_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
