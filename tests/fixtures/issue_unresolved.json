@@ -1,0 +1,25 @@
+{
+  "id": "I_kwDOJSxAjM7fixture2",
+  "number": 70002,
+  "title": "[Usage]: Does vLLM v0.10.0 support P/D disaggregation with DEP on decode?",
+  "url": "https://github.com/vllm-project/vllm/issues/70002",
+  "createdAt": "2025-07-01T10:00:00Z",
+  "updatedAt": "2025-10-01T00:00:00Z",
+  "closedAt": "2025-10-01T00:00:00Z",
+  "stateReason": "NOT_PLANNED",
+  "authorAssociation": "NONE",
+  "author": {"login": "asker", "__typename": "User"},
+  "labels": {"nodes": [{"name": "usage"}, {"name": "stale"}]},
+  "body": "### Your current environment\n\nvllm 0.10.0 on 4xH100\n\n### How would you like to use vllm\n\nI get `ValueError: data_parallel_rank 1 is out of range [0, 1)` when running decode with DP=2.",
+  "comments": {
+    "totalCount": 3,
+    "pageInfo": {"hasNextPage": false, "endCursor": null},
+    "nodes": [
+      {"id": "IC_21", "url": "https://github.com/vllm-project/vllm/issues/70002#issuecomment-21", "createdAt": "2025-07-02T00:00:00Z", "authorAssociation": "NONE", "author": {"login": "other", "__typename": "User"}, "body": "same problem"},
+      {"id": "IC_22", "url": "https://github.com/vllm-project/vllm/issues/70002#issuecomment-22", "createdAt": "2025-07-03T00:00:00Z", "authorAssociation": "CONTRIBUTOR", "author": {"login": "contrib", "__typename": "User"}, "body": "Try setting --data-parallel-size-local 2 on the decode node; that worked for me."},
+      {"id": "IC_23", "url": "https://github.com/vllm-project/vllm/issues/70002#issuecomment-23", "createdAt": "2025-09-30T00:00:00Z", "authorAssociation": "NONE", "author": {"login": "github-actions", "__typename": "Bot"}, "body": "This issue has been automatically closed due to inactivity."}
+    ]
+  },
+  "closedByPullRequestsReferences": {"nodes": []},
+  "timelineItems": {"nodes": [{"createdAt": "2025-10-01T00:00:00Z", "closer": null}]}
+}

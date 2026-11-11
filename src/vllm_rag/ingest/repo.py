@@ -1,0 +1,144 @@
+"""Git access to the vLLM repo via a blobless bare clone.
+
+A blobless clone has every commit and tree but fetches file contents on demand.
+`git archive` batches those fetches; reading files one at a time with `git show` is
+orders of magnitude slower, so exports always go through `archive`.
+"""
+
+from __future__ import annotations
+
+import io
+import logging
+import subprocess
+import tarfile
+from datetime import datetime
+from functools import cache
+from pathlib import Path
+
+from .schema import parse_dt
+from .versions import is_final_release, normalize_tag, version_key
+
+log = logging.getLogger(__name__)
+
+
+class RepoError(RuntimeError):
+    pass
+
+
+class VllmRepo:
+    def __init__(self, path: Path, remote_url: str) -> None:
+        self.path = path
+        self.remote_url = remote_url
+
+    def _git(self, *args: str, check: bool = True, binary: bool = False) -> str | bytes:
+        proc = subprocess.run(["git", "--git-dir", str(self.path), *args], capture_output=True, check=False)
+        if check and proc.returncode != 0:
+            raise RepoError(f"git {' '.join(args)}: {proc.stderr.decode(errors='replace').strip()}")
+        return proc.stdout if binary else proc.stdout.decode("utf-8", errors="replace")
+
+    def ensure(self, required_tags: list[str], offline: bool = False) -> None:
+        if not self.path.exists():
+            if offline:
+                raise RepoError(f"offline and no clone at {self.path}")
+            log.info("cloning %s (blobless, bare) into %s", self.remote_url, self.path)
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run(
+                ["git", "clone", "--bare", "--filter=blob:none", "--quiet", self.remote_url, str(self.path)],
+                check=True,
+            )
+        missing = [t for t in required_tags if t not in self.tags()]
+        if missing:
+            if offline:
+                raise RepoError(f"offline and tags missing from clone: {missing}")
+            log.info("fetching tags (missing: %s)", missing)
+            self._git("fetch", "--tags", "--quiet", "origin")
+            self.tags.cache_clear()
+            still = [t for t in required_tags if t not in self.tags()]
+            if still:
+                raise RepoError(f"tags not found upstream: {still}")
+
+    @cache  # noqa: B019 - one repo object per run
+    def tags(self) -> dict[str, tuple[str, datetime]]:
+        """tag -> (peeled commit sha, commit date)."""
+        fmt = (
+            "%(refname:short)%09"
+            "%(if)%(*objectname)%(then)%(*objectname)%(else)%(objectname)%(end)%09"
+            "%(if)%(*committerdate)%(then)%(*committerdate:iso-strict)%(else)%(committerdate:iso-strict)%(end)"
+        )
+        out = {}
+        for line in str(self._git("for-each-ref", f"--format={fmt}", "refs/tags")).splitlines():
+            name, sha, date = line.split("\t")
+            if date:
+                out[name] = (sha, parse_dt(date))
+        return out
+
+    def known_releases(self, before: datetime) -> set[str]:
+        """Normalized final-release versions whose tagged commit is <= `before`."""
+        return {normalize_tag(t) for t, (_, d) in self.tags().items() if is_final_release(t) and d <= before}
+
+    def tag_date(self, tag: str) -> datetime:
+        return self.tags()[tag][1]
+
+    def ls_tree(self, tag: str) -> set[str]:
+        return set(str(self._git("ls-tree", "-r", "--name-only", tag)).splitlines())
+
+    def export(self, tag: str, paths: list[str], dest: Path) -> None:
+        """Extract `paths` (files or directories) at `tag` into `dest`."""
+        if not paths:
+            return
+        data = self._git("archive", "--format=tar", tag, "--", *paths, binary=True)
+        dest.mkdir(parents=True, exist_ok=True)
+        with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+            tar.extractall(dest, filter="data")
+
+    def read_file(self, tag: str, path: str) -> str | None:
+        out = self._git("show", f"{tag}:{path}", check=False)
+        return out or None
+
+    @cache  # noqa: B019
+    def _release_index(self, known: frozenset[str]) -> dict[str, str]:
+        """commit sha -> first (lowest-version) known release containing it.
+
+        One `git rev-list <tag> ^<every lower tag>` per release: the commits each release
+        introduces. ~100 git calls total, versus one `git tag --contains` (~0.2 s) per lookup.
+        """
+        tags = sorted(
+            (t for t in self.tags() if is_final_release(t) and normalize_tag(t) in known),
+            key=lambda t: version_key(normalize_tag(t)),
+        )
+        index: dict[str, str] = {}
+        for i, tag in enumerate(tags):
+            spec = "\n".join([tag, *(f"^{t}" for t in tags[:i])]) + "\n"
+            proc = subprocess.run(
+                ["git", "--git-dir", str(self.path), "rev-list", "--stdin"],
+                input=spec.encode(),
+                capture_output=True,
+                check=True,
+            )
+            for sha in proc.stdout.decode().split():
+                index.setdefault(sha, normalize_tag(tag))
+        log.info("release index: %d commits across %d releases", len(index), len(tags))
+        return index
+
+    @cache  # noqa: B019
+    def release_for_commit(self, sha: str, known: frozenset[str]) -> tuple[str | None, str]:
+        """Map a commit to a release.
+
+        Returns (version, how): the first known release containing the commit
+        ("contained"), else the latest known release that is an ancestor ("after"),
+        else (None, "unknown") when the commit isn't in the repo (e.g. a fork build).
+        """
+        full = str(self._git("rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}", check=False)).strip()
+        if not full:
+            return None, "unknown"
+        version = self._release_index(known).get(full)
+        if version:
+            return version, "contained"
+        merged = [
+            normalize_tag(t)
+            for t in str(self._git("tag", "--merged", full, check=False)).split()
+            if is_final_release(t) and normalize_tag(t) in known
+        ]
+        if merged:
+            return max(merged, key=version_key), "after"
+        return None, "unknown"

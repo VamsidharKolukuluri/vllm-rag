@@ -1,0 +1,24 @@
+{
+  "id": "D_kwDOJSxAjM4fixture",
+  "number": 9001,
+  "title": "How do I limit GPU memory per model when serving two models on one GPU?",
+  "url": "https://github.com/vllm-project/vllm/discussions/9001",
+  "createdAt": "2025-07-10T00:00:00Z",
+  "updatedAt": "2025-07-12T00:00:00Z",
+  "answerChosenAt": "2025-07-11T00:00:00Z",
+  "authorAssociation": "NONE",
+  "author": {"login": "q-asker", "__typename": "User"},
+  "category": {"name": "Q&A", "isAnswerable": true},
+  "labels": {"nodes": []},
+  "body": "I'm on `vllm/vllm-openai:v0.9.2` and want two 7B models on one A100-80G. Both servers OOM.",
+  "answer": {"id": "DC_2", "url": "https://github.com/vllm-project/vllm/discussions/9001#discussioncomment-2", "createdAt": "2025-07-11T00:00:00Z", "authorAssociation": "MEMBER", "author": {"login": "maintainer-c", "__typename": "User"}, "body": "Set `--gpu-memory-utilization 0.45` on each server. The fraction is of total GPU memory, so the two must sum to < 1.0."},
+  "comments": {
+    "totalCount": 2,
+    "nodes": [
+      {"id": "DC_1", "url": "https://github.com/vllm-project/vllm/discussions/9001#discussioncomment-1", "createdAt": "2025-07-10T05:00:00Z", "isAnswer": false, "authorAssociation": "NONE", "author": {"login": "pinger", "__typename": "User"}, "body": "following", "replies": {"nodes": []}},
+      {"id": "DC_2", "url": "https://github.com/vllm-project/vllm/discussions/9001#discussioncomment-2", "createdAt": "2025-07-11T00:00:00Z", "isAnswer": true, "authorAssociation": "MEMBER", "author": {"login": "maintainer-c", "__typename": "User"}, "body": "Set `--gpu-memory-utilization 0.45` on each server. The fraction is of total GPU memory, so the two must sum to < 1.0.", "replies": {"nodes": [
+        {"id": "DC_3", "url": "https://github.com/vllm-project/vllm/discussions/9001#discussioncomment-3", "createdAt": "2025-07-11T02:00:00Z", "authorAssociation": "NONE", "author": {"login": "q-asker", "__typename": "User"}, "body": "Thanks!"}
+      ]}}
+    ]
+  }
+}

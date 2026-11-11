@@ -1,0 +1,40 @@
+{
+  "id": "I_kwDOJSxAjM7fixture1",
+  "number": 70001,
+  "title": "[Bug]: Llama-4 ModelOpt checkpoint takes 5+ minutes to load",
+  "url": "https://github.com/vllm-project/vllm/issues/70001",
+  "createdAt": "2025-08-01T10:00:00Z",
+  "updatedAt": "2025-09-20T12:00:00Z",
+  "closedAt": "2025-09-15T09:30:00Z",
+  "stateReason": "COMPLETED",
+  "authorAssociation": "NONE",
+  "author": {"login": "reporter", "__typename": "User"},
+  "labels": {"nodes": [{"name": "bug"}, {"name": "quantization"}]},
+  "body": "### Your current environment\n\n<details>\n<summary>The output of <code>python collect_env.py</code></summary>\n\n```text\nCollecting environment information...\n==============================\n        System Info\n==============================\nOS                           : Ubuntu 22.04.4 LTS (x86_64)\n==============================\n       PyTorch Info\n==============================\nPyTorch version              : 2.8.0+cu128\n==============================\n      Python Environment\n==============================\nPython version               : 3.12.11 (main, Jun  4 2025) [GCC 11.4.0] (64-bit runtime)\n==============================\n       CUDA / GPU Info\n==============================\nCUDA runtime version         : 12.8.93\nGPU models and configuration :\nGPU 0: NVIDIA H200\nGPU 1: NVIDIA H200\n==============================\n         vLLM Info\n==============================\nvLLM Version                 : 0.10.1.dev412+gabc1234def (git sha: abc1234def)\n```\n</details>\n\n### 🐛 Describe the bug\n\nLoading `nvidia/Llama-4-Scout-17B-16E-Instruct-FP8` takes over 5 minutes with vllm==0.10.0 but the bf16 checkpoint loads in 40s.\n\n```\n(EngineCore_DP0 pid=4242) ERROR 08-01 10:00:00 [core.py:700] Traceback (most recent call last):\n(EngineCore_DP0 pid=4242) ERROR 08-01 10:00:00 [core.py:700]   File \"/usr/lib/python3.12/runpy.py\", line 198, in _run_module_as_main\n(EngineCore_DP0 pid=4242) ERROR 08-01 10:00:00 [core.py:700]     return _run_code(code, main_globals, None,\n(EngineCore_DP0 pid=4242) ERROR 08-01 10:00:00 [core.py:700]   File \"/vllm/v1/engine/core.py\", line 690, in run_engine_core\n(EngineCore_DP0 pid=4242) ERROR 08-01 10:00:00 [core.py:700]     engine_core = EngineCoreProc(*args, **kwargs)\n(EngineCore_DP0 pid=4242) ERROR 08-01 10:00:00 [core.py:700]   File \"/vllm/v1/engine/core.py\", line 400, in __init__\n(EngineCore_DP0 pid=4242) ERROR 08-01 10:00:00 [core.py:700]     super().__init__(vllm_config, executor_class)\n(EngineCore_DP0 pid=4242) ERROR 08-01 10:00:00 [core.py:700]   File \"/vllm/model_executor/model_loader/weight_utils.py\", line 512, in load\n(EngineCore_DP0 pid=4242) ERROR 08-01 10:00:00 [core.py:700]     param.copy_(loaded_weight)\n(EngineCore_DP0 pid=4242) ERROR 08-01 10:00:00 [core.py:700]     ^^^^^^^^^^^^^^^^^^^^^^^^^\n(EngineCore_DP0 pid=4242) ERROR 08-01 10:00:00 [core.py:700]   File \"/torch/_tensor.py\", line 77, in copy_\n(EngineCore_DP0 pid=4242) ERROR 08-01 10:00:00 [core.py:700]     return self._copy(other)\n(EngineCore_DP0 pid=4242) ERROR 08-01 10:00:00 [core.py:700] RuntimeError: Expected all tensors to be contiguous\n```\n\n### Before submitting a new issue...\n\n- [x] Make sure you already searched for relevant issues, and asked the chatbot living at the bottom right corner of the [documentation page](https://docs.vllm.ai/en/latest/), which can answer lots of frequently asked questions.",
+  "comments": {
+    "totalCount": 8,
+    "pageInfo": {"hasNextPage": false, "endCursor": null},
+    "nodes": [
+      {"id": "IC_1", "url": "https://github.com/vllm-project/vllm/issues/70001#issuecomment-1", "createdAt": "2025-08-01T11:00:00Z", "authorAssociation": "NONE", "author": {"login": "eager-dev", "__typename": "User"}, "body": "Hi, can I be assigned to work on this?"},
+      {"id": "IC_2", "url": "https://github.com/vllm-project/vllm/issues/70001#issuecomment-2", "createdAt": "2025-08-02T11:00:00Z", "authorAssociation": "NONE", "author": {"login": "someone", "__typename": "User"}, "body": "+1, same issue here!"},
+      {"id": "IC_3", "url": "https://github.com/vllm-project/vllm/issues/70001#issuecomment-3", "createdAt": "2025-08-03T11:00:00Z", "authorAssociation": "CONTRIBUTOR", "author": {"login": "helper", "__typename": "User"}, "body": "I profiled this on H200: the time is spent in non-contiguous CPU->GPU copies in `weight_utils.load`. Making the tensor contiguous first brings it to ~60s."},
+      {"id": "IC_4", "url": "https://github.com/vllm-project/vllm/issues/70001#issuecomment-4", "createdAt": "2025-08-10T11:00:00Z", "authorAssociation": "NONE", "author": {"login": "github-actions", "__typename": "Bot"}, "body": "This issue has been automatically marked as stale because it has not had any activity within 90 days."},
+      {"id": "IC_5", "url": "https://github.com/vllm-project/vllm/issues/70001#issuecomment-5", "createdAt": "2025-09-01T11:00:00Z", "authorAssociation": "COLLABORATOR", "author": {"login": "maintainer-a", "__typename": "User"}, "body": "> I profiled this on H200\n\nThanks @helper. The root cause is that ModelOpt FP8 scales are stored transposed; we now call `.contiguous()` once per shard before the H2D copy. This is fixed by #70100 and will be in the next release."},
+      {"id": "IC_6", "url": "https://github.com/vllm-project/vllm/issues/70001#issuecomment-6", "createdAt": "2025-09-15T09:29:00Z", "authorAssociation": "COLLABORATOR", "author": {"login": "maintainer-a", "__typename": "User"}, "body": "Closing."},
+      {"id": "IC_7", "url": "https://github.com/vllm-project/vllm/issues/70001#issuecomment-7", "createdAt": "2025-09-16T10:00:00Z", "authorAssociation": "NONE", "author": {"login": "someone-else", "__typename": "User"}, "body": "Any update?"},
+      {"id": "IC_8", "url": "https://github.com/vllm-project/vllm/issues/70001#issuecomment-8", "createdAt": "2027-01-01T00:00:00Z", "authorAssociation": "MEMBER", "author": {"login": "maintainer-b", "__typename": "User"}, "body": "This comment was posted after the snapshot date and must be excluded."}
+    ]
+  },
+  "closedByPullRequestsReferences": {
+    "nodes": [
+      {"number": 70050, "url": "https://github.com/vllm-project/vllm/pull/70050", "title": "[WIP] faster loading", "body": "draft", "merged": false, "mergedAt": null, "mergeCommit": null, "repository": {"nameWithOwner": "vllm-project/vllm"}},
+      {"number": 3, "url": "https://github.com/some-fork/vllm/pull/3", "title": "fork fix", "body": "", "merged": true, "mergedAt": "2025-08-20T00:00:00Z", "mergeCommit": {"oid": "fffffff"}, "repository": {"nameWithOwner": "some-fork/vllm"}},
+      {"number": 70100, "url": "https://github.com/vllm-project/vllm/pull/70100", "title": "[Bugfix] Make ModelOpt FP8 scales contiguous before H2D copy", "body": "## Purpose\n\nFix #70001: ModelOpt checkpoints load 5x faster.\n\n<!-- markdownlint-disable -->\n## Test Plan\n\npytest tests/quantization", "merged": true, "mergedAt": "2025-09-14T00:00:00Z", "mergeCommit": {"oid": "1111111aaaaaaa"}, "repository": {"nameWithOwner": "vllm-project/vllm"}}
+    ]
+  },
+  "timelineItems": {
+    "nodes": [
+      {"createdAt": "2025-09-15T09:30:00Z", "closer": {"__typename": "Commit", "oid": "1111111aaaaaaa", "url": "https://github.com/vllm-project/vllm/commit/1111111aaaaaaa", "associatedPullRequests": {"nodes": [{"number": 70100, "url": "https://github.com/vllm-project/vllm/pull/70100", "title": "[Bugfix] Make ModelOpt FP8 scales contiguous before H2D copy", "body": "", "merged": true, "mergedAt": "2025-09-14T00:00:00Z", "mergeCommit": {"oid": "1111111aaaaaaa"}, "repository": {"nameWithOwner": "vllm-project/vllm"}}]}}}
+    ]
+  }
+}

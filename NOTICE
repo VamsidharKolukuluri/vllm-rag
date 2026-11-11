@@ -1,0 +1,32 @@
+vllm-rag
+Copyright 2026 the vllm-rag authors
+
+This project builds a corpus derived from the vLLM project
+(https://github.com/vllm-project/vllm).
+
+vLLM
+Copyright contributors to the vLLM project
+Licensed under the Apache License, Version 2.0 (the "License"); you may not use
+vLLM except in compliance with the License. You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software distributed
+under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+CONDITIONS OF ANY KIND, either express or implied.
+
+Derived material in generated outputs (data/corpus/):
+- docs.jsonl contains rendered text of vLLM's documentation (docs/ directory and
+  files included from the vLLM source tree) at the pinned release tags, modified
+  by this pipeline (snippet resolution, markup flattening, link rewriting).
+  This material is licensed under the Apache License 2.0 by the vLLM authors.
+- release_notes.jsonl contains vLLM GitHub Release notes, modified (PR lines
+  compacted, contributor lists removed).
+- issues.jsonl, discussions.jsonl and eval_candidates.jsonl contain excerpts of
+  GitHub issues, pull requests and discussions in vllm-project/vllm. That content
+  was written by its individual authors, is used under GitHub's Terms of Service,
+  and is not covered by vLLM's Apache 2.0 license. Every record links back to its
+  source URL.
+
+The generated corpus is not redistributed in this repository; it is rebuilt from
+the public sources by running the pipeline.
