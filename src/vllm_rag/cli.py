@@ -459,5 +459,79 @@ def eval_verify(
         raise typer.Exit(1)
 
 
+# --------------------------------------------------------------------- Phase 3
+
+OfflineLLMOpt = Annotated[
+    bool, typer.Option("--offline-llm", help="Serve LLM calls from data/llm_cache only; a miss is an error.")
+]
+
+
+def _llm(cfg, offline: bool):
+    from .llm import make_llm
+
+    return make_llm(cfg.answer.llm, cfg.answer.cache_dir, offline)
+
+
+@app.command()
+def ask(
+    question: Annotated[str, typer.Argument(help="A question about vLLM")],
+    version: Annotated[
+        str | None, typer.Option(help="Your vLLM version, e.g. 0.30.0 (default: detected in the question)")
+    ] = None,
+    config: RagConfigOpt = Path("config/rag.yaml"),
+    offline_llm: OfflineLLMOpt = False,
+    show_sources: Annotated[bool, typer.Option(help="Print every source, not only the cited ones")] = False,
+) -> None:
+    """Answer a vLLM question with cited sources (Phase 3)."""
+    from .rag.answer import SourceRetriever, answer_question
+
+    cfg = _rag(config)
+    a = answer_question(SourceRetriever(cfg), _llm(cfg, offline_llm), question, version)
+    typer.echo(f"\nAnswering for vLLM {a.version or '(version not stated)'} [{a.version_source}]\n")
+    typer.echo(a.text + "\n")
+    shown = a.sources if show_sources else a.cited_sources()
+    if shown:
+        typer.echo("Sources:")
+        for s in shown:
+            typer.echo(f"  [{s.n}] {s.title} - {s.url}")
+    if a.invalid_citations:
+        typer.echo(f"(cited sources that don't exist: {a.invalid_citations})", err=True)
+
+
+@eval_app.command("answers")
+def eval_answers(
+    name: Annotated[str, typer.Option(help="Results go to data/eval/answers/<name>/")],
+    config: RagConfigOpt = Path("config/rag.yaml"),
+    limit: Annotated[
+        int | None, typer.Option(help="First N labelled items (by id), for a quick check")
+    ] = None,
+    offline_llm: OfflineLLMOpt = False,
+) -> None:
+    """Answer every labelled question and score the answers (abstention, citations, versions)."""
+    from .evals.answers import render_answer_summary, run_answer_eval
+
+    cfg = _rag(config)
+    llm = _llm(cfg, offline_llm)
+    summary = run_answer_eval(cfg, llm, name, limit)
+    typer.echo(render_answer_summary(summary))
+    typer.echo(f"[llm-cache] {json.dumps(llm.stats)}")
+
+
+@eval_app.command("compare-answers")
+def eval_compare_answers(
+    baseline: Annotated[str, typer.Argument(help="Baseline answer run")],
+    candidate: Annotated[str, typer.Argument(help="Candidate answer run")],
+    config: RagConfigOpt = Path("config/rag.yaml"),
+) -> None:
+    """Paired bootstrap comparison of two answer runs; writes answers/<candidate>/vs_<baseline>.md."""
+    from .evals.answers import compare_answer_runs
+
+    cfg = _rag(config)
+    root = cfg.eval_dir / "answers"
+    md = compare_answer_runs(root, baseline, candidate, cfg.seed)
+    (root / candidate / f"vs_{baseline}.md").write_text(md)
+    typer.echo(md)
+
+
 if __name__ == "__main__":
     app()

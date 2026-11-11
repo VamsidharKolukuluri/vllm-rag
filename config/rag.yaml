@@ -36,3 +36,16 @@ evals:
     engine_args_version: {max: 150}    # synthetic: version-specific engine-arg defaults
     release_lookup: {max: 150}         # synthetic: which release shipped a change
   label_sheet_size: 250
+
+answer:
+  # Phase 3. Local model by default (Apple silicon, `uv sync --extra local`); see
+  # config/experiments/answer_claude.yaml for Claude. Every LLM call is cached in data/llm_cache.
+  llm:
+    backend: mlx
+    model: mlx-community/Qwen3-4B-Instruct-2507-4bit
+    revision: 50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b   # pinned HF commit
+    max_tokens: 700
+  prompt: versioned           # versioned | naive (ANS-2)
+  retriever: bm25             # the Phase 2 default: per-source lists + docs version filter
+  sources_per_list: {docs: 3, threads: 3, release_notes: 2}
+  dedupe_docs_pages: false    # ANS-3

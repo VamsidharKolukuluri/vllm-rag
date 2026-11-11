@@ -1,0 +1,10 @@
+# The answer layer on Claude (needs ANTHROPIC_API_KEY or an `ant auth login` profile).
+# Install the extra first: uv sync --extra claude
+base: ../rag.yaml
+answer:
+  llm:
+    backend: claude
+    model: claude-opus-5-5
+    revision: null
+    effort: medium
+    max_tokens: 16000   # thinking is always on and counts against this

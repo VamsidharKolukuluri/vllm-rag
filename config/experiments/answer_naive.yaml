@@ -1,0 +1,4 @@
+# ANS-2: the same sources and rules without version information (docs/experiments.md).
+base: ../rag.yaml
+answer:
+  prompt: naive

@@ -57,6 +57,26 @@ class EvalsConfig(BaseModel):
     label_sheet_size: int = 250
 
 
+class LLMConfig(BaseModel):
+    backend: str = "mlx"  # mlx (local, Apple silicon) | claude (Anthropic API)
+    model: str = "mlx-community/Qwen3-4B-Instruct-2507-4bit"
+    revision: str | None = "50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b"  # pinned HF commit (mlx)
+    effort: str | None = None  # claude only: low | medium | high | xhigh | max
+    max_tokens: int = 700
+
+
+class AnswerConfig(BaseModel):
+    llm: LLMConfig = LLMConfig()
+    # versioned: states the user's version, gives each source its versions and fix release,
+    # and tells the model to recommend an upgrade. naive: same sources and rules without them.
+    prompt: str = "versioned"
+    retriever: str = "bm25"  # bm25 | dense | hybrid; per-source lists + docs version filter
+    # sources given to the model from each list (record-level, best chunk per record)
+    sources_per_list: dict[str, int] = {"docs": 3, "threads": 3, "release_notes": 2}
+    dedupe_docs_pages: bool = False  # one version per docs page among the sources
+    cache_dir: Path = Path("data/llm_cache")
+
+
 class RagConfig(BaseModel):
     corpus_dir: Path
     index_dir: Path
@@ -67,6 +87,7 @@ class RagConfig(BaseModel):
     embedding: EmbeddingConfig
     retrieval: RetrievalConfig
     evals: EvalsConfig
+    answer: AnswerConfig = AnswerConfig()
     config_sha256: str = ""
 
 

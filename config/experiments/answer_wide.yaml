@@ -1,0 +1,5 @@
+# ANS-4: more sources per list (13 instead of 8), docs deduplicated (docs/experiments.md).
+base: ../rag.yaml
+answer:
+  dedupe_docs_pages: true
+  sources_per_list: {docs: 5, threads: 5, release_notes: 3}

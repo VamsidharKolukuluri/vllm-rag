@@ -1,0 +1,4 @@
+# ANS-3: one version per docs page among the sources (docs/experiments.md).
+base: ../rag.yaml
+answer:
+  dedupe_docs_pages: true
