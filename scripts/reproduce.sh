@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One command from a fresh clone to verified numbers:
-#   corpus -> index -> eval sets -> eval run -> check against reference/v3_summary.json
+#   corpus -> index -> eval sets -> eval run -> check against reference/v4_summary.json
 #
 #   GITHUB_TOKEN=... scripts/reproduce.sh          # full build (~1h API paging + ~15 min embedding)
 #   OFFLINE=1 scripts/reproduce.sh                 # rebuild from an existing data/cache, no network

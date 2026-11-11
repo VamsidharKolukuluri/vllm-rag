@@ -26,7 +26,7 @@ from .noise import NoiseOptions, clean_markdown, noise_reason
 from .roles import RoleClassifier
 from .schema import Record, parse_dt, sha256_text, to_iso
 from .store import EntityStore, paginate_nested, sync_connection
-from .versions import VersionDetector
+from .versions import VersionDetector, version_key
 
 log = logging.getLogger(__name__)
 
@@ -110,6 +110,8 @@ class BuildContext:
     exclude_labels: set[str] = field(default_factory=set)
     # merge-commit sha -> (release version | None, how); None disables fixed_in
     commit_release: Any = None
+    # PR number -> first release whose history carries it (catches patch-release cherry-picks)
+    pr_release: Any = None
 
 
 def _pr_entry(pr: dict[str, Any], via: str) -> dict[str, Any]:
@@ -122,6 +124,10 @@ def _pr_entry(pr: dict[str, Any], via: str) -> dict[str, Any]:
         "via": via,
         "body_excerpt": clean_markdown(pr.get("body") or "")[:PR_BODY_EXCERPT_CHARS],
     }
+
+
+def _pr_release(ctx: BuildContext, pr: dict[str, Any]) -> str | None:
+    return ctx.pr_release(pr["number"]) if ctx.pr_release else None
 
 
 def linked_merged_prs(node: dict[str, Any], ctx: BuildContext) -> tuple[list[dict], dict | None]:
@@ -153,7 +159,8 @@ def linked_merged_prs(node: dict[str, Any], ctx: BuildContext) -> tuple[list[dic
     if ctx.commit_release:
         for pr in prs:
             ver, how = ctx.commit_release(pr["merge_commit"]) if pr["merge_commit"] else (None, "unknown")
-            pr["fixed_in"] = ver if how == "contained" else None
+            found = [v for v in (ver if how == "contained" else None, _pr_release(ctx, pr)) if v]
+            pr["fixed_in"] = min(found, key=version_key) if found else None
     return prs, closing_commit
 
 

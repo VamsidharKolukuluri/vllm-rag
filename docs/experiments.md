@@ -255,21 +255,52 @@ resolved to nothing.
 - **Release index:** 100 releases (was 94).
 - **Linked PRs:** 235 PRs corrected, all 0.8.5.post1 → 0.8.0–0.8.5.
 - **Version detection:** 269 issues gained a detected version.
-- **Disagreements with release notes:** 277 → 40. The residue is plausibly genuine
-  patch-release cherry-picks; see Known gaps in the README.
+- **Disagreements with release notes:** 277 → 40. The residue was patch-release
+  cherry-picks, fixed in v4 (next section).
 - **Retrieval metrics:** unchanged. The eval items are identical (checked with
   `items_sha256`, a hash over id/query/gold/exclude), and every v3 − v2 delta is 0 within
   its CI. It's a correctness fix to version facts, which Phase 3 answers will state.
 
+## Data fix: patch-release cherry-picks (`v4`)
+
+**Problem.** `fixed_in` was the first release whose history contains the PR's merge commit.
+A fix that is cherry-picked onto a patch-release branch is a *different* commit, so a PR
+shipped in v0.15.1 showed up as fixed in v0.16.0. Of 1,854 issue-linked PRs that both git
+and the release notes place, 34 disagreed, and in 33 of them the notes named the earlier
+release.
+
+**Checked first.** For each sampled disagreement, `git log refs/tags/<patch> --grep "(#N)"`
+finds a commit with the same squash-merge subject inside the patch release. The notes were
+right and the index was missing the cherry-pick.
+
+**Fix (git stays the single source of truth).** The release index also maps PR number to
+first release, read from commit subjects ending in `(#N)`. `fixed_in` is the earlier of that
+and the merge-commit release. A regression test builds a repo with a cherry-picked fix.
+Release notes are kept as an independent cross-check, not an input, so issue ingestion
+doesn't depend on another output.
+
+**Effect.**
+- **Corrections:** 60 of 2,902 linked PRs corrected (58 to an earlier patch release, 2
+  newly placed), across 66 issues. No other field changed.
+- **Disagreements with release notes:** 34 → 12.
+  - In 11 of them, git has the cherry-pick in an earlier patch release whose notes don't list
+    it (checked by hand), so git is right.
+  - The one left (#38083) shipped in v0.18.1 inside commits titled "merge" or "cherry-pick
+    …" that carry no PR number. Only the notes know.
+- **Retrieval:** no significant change. The labelled set is identical. A few
+  `engine_args_version` items moved by one rank under BM25, because the changed release
+  strings shift term statistics. The largest Δ MRR@10 is −0.008 [−0.05, +0.04]. v4 is the new
+  reference (`reference/v4_summary.json`).
+
 ---
 
-## Current state (v3) and open questions
+## Current state (v4) and open questions
 
-| set | best retriever (v3) | MRR@10 |
+| set | best retriever (v4) | MRR@10 |
 |---|---|---|
 | labelled (real, held-out) | bm25, per_source+version | 0.491 (routed 0.527, n.s.) |
 | docs_link | dense, per_source | 0.248 |
-| engine_args_version | bm25, per_source+version | 0.775 |
+| engine_args_version | bm25, per_source+version | 0.768 |
 | release_lookup | bm25, per_source | 0.992 |
 
 - **Settled.** Per-source lists and the docs version filter matter. bge-base, the

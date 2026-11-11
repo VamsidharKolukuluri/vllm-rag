@@ -32,6 +32,14 @@ def test_linked_prs_exclude_unmerged_and_fork_prs(ctx):
     }
 
 
+def test_fixed_in_takes_the_earliest_of_merge_commit_and_cherry_pick(ctx):
+    node = load_fixture("issue_resolved.json")
+    ctx.pr_release = {70100: "0.10.1"}.get  # cherry-picked into a patch release
+    assert linked_merged_prs(node, ctx)[0][0]["fixed_in"] == "0.10.1"
+    ctx.pr_release = {70100: "0.11.0"}.get  # a later release can't override the merge commit
+    assert linked_merged_prs(node, ctx)[0][0]["fixed_in"] == "0.10.2"
+
+
 def test_pr_merged_after_snapshot_is_not_a_resolution(ctx):
     ctx.snapshot = datetime(2025, 9, 1, tzinfo=UTC)
     node = load_fixture("issue_resolved.json")

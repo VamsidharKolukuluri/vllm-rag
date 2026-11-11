@@ -1,6 +1,6 @@
 {
   "bm25": {
-    "chunks_sha256": "ca0864065d914e43dbd38f96e899d216db5a212e8f81334d766149d790d7e4f0",
+    "chunks_sha256": "785b92015708c9d8c751cdf1bdf7dff5c61a58228364fad7bf30d32a263408ed",
     "tokenizer": "bm25s en-stopwords + snowball english"
   },
   "chunks": {
@@ -16,24 +16,24 @@
       "release_notes": 4686
     },
     "count": 81806,
-    "key": "8d967e93ea5d50f5ad6dd70bfa56f6b5f8ec1457ce9e788241b9c49a74173448",
+    "key": "c52c3150cfdfb5d9b4ab69f1616963115c8028c930e5a9ba525f3e972f778fde",
     "max_tokens_observed": 480,
-    "sha256": "ca0864065d914e43dbd38f96e899d216db5a212e8f81334d766149d790d7e4f0"
+    "sha256": "785b92015708c9d8c751cdf1bdf7dff5c61a58228364fad7bf30d32a263408ed"
   },
   "corpus_files_sha256": {
     "discussions": "9afc6d897d28cc78fab7b143736f261d65a17868a45d362aecbb4d82c904f391",
     "docs": "6bdd214b600d6a59d512c30e6e7f9088f51eadbb22b7b4b4668706b824b25abf",
-    "issues": "2f88243db0fc9ec065e0bf88d5643ca2d98876cd4422d225075745165ab3157c",
+    "issues": "540cc3d4b1b678aaaa60c3f40279e200eb97c401aaeb6dcaeaba8380ed941918",
     "release_notes": "cb16e96f2588dbab9d9251bd43c70638a5bd8a235c72c82dfc4b87a9a7bfd3f4"
   },
   "dense": {
     "device": "mps",
     "dim": 384,
-    "embeddings_sha256": "66ff7296016184997f0e99da811f11e005c6f87e12258e13e3824657248070f1",
-    "key": "d86793b5f73a4e91b2ed4f2b22f515dcab0244415f389f5009fb4ed0c563cb1f",
+    "embeddings_sha256": "c81038fc97125e2c0bcf058fd2bd7fbae0177eaf791a0759e9300d575aca7620",
+    "key": "f68b8ea7daef1e91f9a86015487a78f4c26b19aa8a49f24e7c32325f72efe6e1",
     "model": "BAAI/bge-small-en-v1.5",
     "revision": "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a",
-    "seconds": 10
+    "seconds": 6
   },
   "rag_config_sha256": "5c3b1e1b36347fba87d711412f1c1474ae2228637e2a56cd50973c991ca159ca"
 }

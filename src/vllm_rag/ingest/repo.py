@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import logging
+import re
 import subprocess
 import tarfile
 from datetime import datetime
@@ -19,6 +20,8 @@ from .schema import parse_dt
 from .versions import is_final_release, normalize_tag, version_key
 
 log = logging.getLogger(__name__)
+
+_SUBJECT_PR = re.compile(r"\(#(\d+)\)\s*$")
 
 
 class RepoError(RuntimeError):
@@ -101,29 +104,43 @@ class VllmRepo:
         return out or None
 
     @cache  # noqa: B019
-    def _release_index(self, known: frozenset[str]) -> dict[str, str]:
-        """commit sha -> first (lowest-version) known release containing it.
+    def _release_index(self, known: frozenset[str]) -> tuple[dict[str, str], dict[int, str]]:
+        """(commit sha -> first release containing it, PR number -> first release shipping it).
 
-        One `git rev-list <tag> ^<every lower tag>` per release: the commits each release
+        One `git log <tag> ^<every lower tag>` per release: the commits each release
         introduces. ~100 git calls total, versus one `git tag --contains` (~0.2 s) per lookup.
+
+        The PR map comes from squash-merge subjects ("... (#123)"). A fix cherry-picked onto a
+        patch-release branch is a different commit with the same subject, so it ships in
+        e.g. v0.15.1 while its merge commit on main first appears in v0.16.0.
         """
         tags = sorted(
             (t for t in self.tags() if is_final_release(t) and normalize_tag(t) in known),
             key=lambda t: version_key(normalize_tag(t)),
         )
-        index: dict[str, str] = {}
+        commits: dict[str, str] = {}
+        prs: dict[int, str] = {}
         for i, tag in enumerate(tags):
             spec = "\n".join([_tag_ref(tag), *(f"^{_tag_ref(t)}" for t in tags[:i])]) + "\n"
             proc = subprocess.run(
-                ["git", "--git-dir", str(self.path), "rev-list", "--stdin"],
+                ["git", "--git-dir", str(self.path), "log", "--stdin", "--format=%H%x09%s"],
                 input=spec.encode(),
                 capture_output=True,
                 check=True,
             )
-            for sha in proc.stdout.decode().split():
-                index.setdefault(sha, normalize_tag(tag))
-        log.info("release index: %d commits across %d releases", len(index), len(tags))
-        return index
+            version = normalize_tag(tag)
+            for line in proc.stdout.decode(errors="replace").splitlines():
+                sha, _, subject = line.partition("\t")
+                commits.setdefault(sha, version)
+                m = _SUBJECT_PR.search(subject)
+                if m:
+                    prs.setdefault(int(m.group(1)), version)
+        log.info("release index: %d commits, %d PRs across %d releases", len(commits), len(prs), len(tags))
+        return commits, prs
+
+    def release_for_pr(self, number: int, known: frozenset[str]) -> str | None:
+        """First known release whose history has a commit with subject "... (#number)"."""
+        return self._release_index(known)[1].get(number)
 
     @cache  # noqa: B019
     def release_for_commit(self, sha: str, known: frozenset[str]) -> tuple[str | None, str]:
@@ -136,7 +153,7 @@ class VllmRepo:
         full = str(self._git("rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}", check=False)).strip()
         if not full:
             return None, "unknown"
-        version = self._release_index(known).get(full)
+        version = self._release_index(known)[0].get(full)
         if version:
             return version, "contained"
         merged = [

@@ -47,7 +47,7 @@ GITHUB_TOKEN=... scripts/reproduce.sh     # or OFFLINE=1 scripts/reproduce.sh wi
 It builds the corpus, then compares each file's record count and sha256 with
 `reference/corpus_manifest.json`. It then builds the index, derives the eval sets and runs
 every retriever. Finally, `vllm-rag eval verify` checks all 252 metric means against
-`reference/v3_summary.json`:
+`reference/v4_summary.json`:
 - **Same hardware:** an exact match.
 - **Different backends (MPS / CUDA / CPU):** within ±0.01, since float differences can swap
   near-tied dense ranks.
@@ -312,13 +312,13 @@ uv run vllm-rag eval import-labels        # validate -> data/eval/labelled.jsonl
 uv run vllm-rag eval audit-sample         # seeded sample of model labels for a human check
 ```
 
-**Results so far** (MRR@10, v0 → v3; details and CIs in [docs/experiments.md](docs/experiments.md))
+**Results so far** (MRR@10, v0 → v4; details and CIs in [docs/experiments.md](docs/experiments.md))
 
-| set | v0 hybrid, mixed | best setup now (v3) |
+| set | v0 hybrid, mixed | best setup now (v4) |
 |---|---|---|
 | labelled (250 real held-out questions; 134 answerable) | 0.196 | 0.491 (BM25, per-source + version filter) |
 | docs_link (real questions) | 0.018 | 0.248 (dense, per-source) |
-| engine_args_version | 0.342 | 0.775 (BM25, per-source + version filter) |
+| engine_args_version | 0.342 | 0.768 (BM25, per-source + version filter) |
 | release_lookup | 0.235 | 0.992 (BM25, per-source) |
 
 The biggest wins came from structure, not models:
@@ -327,12 +327,9 @@ The biggest wins came from structure, not models:
 - chunking list-like release notes finer
 
 ## Known gaps
-- **`fixed_in` for patch-release cherry-picks.** `fixed_in` is the first release whose git
-  history contains the PR's merge commit. Patch releases (e.g. v0.15.1) ship *cherry-picked*
-  copies with different shas, so a fix can show the next minor release even though the
-  patch release notes list it. That affects 40 of 2,271 issue-linked PRs whose release
-  notes mention them. The fix would be to take the earliest release whose notes list the
-  PR.
+- **`fixed_in` misses one kind of cherry-pick.** Patch-release cherry-picks are matched by
+  the PR number in the commit subject (v4). The one known miss is #38083 in v0.18.1, which
+  was folded into commits with no PR number.
 - **The `labelled` set is model-labelled** (silver labels; `labelled_by` per row). Its human
   audit is pending; see [docs/labelling.md](docs/labelling.md).
 - **Other build-time generated docs content** (metrics tables, attention-backend priority

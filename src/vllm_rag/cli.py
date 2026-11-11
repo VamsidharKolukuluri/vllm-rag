@@ -58,6 +58,9 @@ class Runtime:
         def commit_release(sha: str) -> tuple[str | None, str]:
             return self.repo.release_for_commit(sha, known)
 
+        def pr_release(number: int) -> str | None:
+            return self.repo.release_for_pr(number, known)
+
         codeowners = set()
         if cfg.issues.codeowners_tag:
             codeowners = parse_codeowners(
@@ -73,6 +76,7 @@ class Runtime:
             claim_max_chars=cfg.noise.claim_comment_max_chars,
             exclude_labels=set(cfg.issues.exclude_labels),
             commit_release=commit_release,
+            pr_release=pr_release,
         )
 
     def store(self, kind: str) -> EntityStore:
@@ -439,7 +443,7 @@ def eval_audit_score(config: RagConfigOpt = Path("config/rag.yaml")) -> None:
 def eval_verify(
     name: Annotated[str, typer.Argument(help="Run to check, e.g. repro")],
     reference: Annotated[Path, typer.Option(help="Committed reference summary")] = Path(
-        "reference/v3_summary.json"
+        "reference/v4_summary.json"
     ),
     tol: Annotated[float, typer.Option(help="Max |difference| per metric mean")] = 0.01,
     config: RagConfigOpt = Path("config/rag.yaml"),

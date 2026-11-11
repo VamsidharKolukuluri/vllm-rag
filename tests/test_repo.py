@@ -81,3 +81,36 @@ def test_branch_named_like_a_tag_does_not_hide_the_release(tmp_path):
     assert known == {"0.1.0", "0.2.0", "0.3.0"}
     assert r.release_for_commit(shas["B"], known) == ("0.2.0", "contained")
     assert r.release_for_commit(shas["C"], known) == ("0.3.0", "contained")
+
+
+def test_cherry_picked_pr_maps_to_the_patch_release(tmp_path):
+    # A fix merged to main after v0.1.0 and cherry-picked onto the release branch ships in
+    # v0.1.1, while its merge commit on main first appears in v0.2.0.
+    #   A (v0.1.0) -- F "Fix (#7)" -- C (v0.2.0)
+    #    \
+    #     F' "Fix (#7)" (v0.1.1)
+    git(tmp_path, "init", "-q", "-b", "main")
+    git(tmp_path, "commit", "-q", "--allow-empty", "-m", "A (#1)")
+    git(tmp_path, "tag", "v0.1.0")
+    git(tmp_path, "commit", "-q", "--allow-empty", "-m", "Fix (#7)")
+    fix = git(tmp_path, "rev-parse", "HEAD")
+    git(tmp_path, "commit", "-q", "--allow-empty", "-m", "C")
+    git(tmp_path, "tag", "v0.2.0")
+    git(tmp_path, "checkout", "-q", "-b", "release", "v0.1.0")
+    git(
+        tmp_path,
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "Fix (#7)",
+        "-m",
+        f"(cherry picked from commit {fix})",
+    )
+    git(tmp_path, "tag", "v0.1.1")
+    r = VllmRepo(tmp_path / ".git", "unused")
+    known = frozenset(r.known_releases(datetime(2100, 1, 1, tzinfo=UTC)))
+    assert r.release_for_commit(fix, known) == ("0.2.0", "contained")
+    assert r.release_for_pr(7, known) == "0.1.1"
+    assert r.release_for_pr(1, known) == "0.1.0"
+    assert r.release_for_pr(99, known) is None
