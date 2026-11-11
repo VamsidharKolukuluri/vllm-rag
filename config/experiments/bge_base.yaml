@@ -1,0 +1,8 @@
+# EXP-2 hypothesis: dense recall is limited by model capacity (bge-small, 33M params).
+# Change: bge-base-en-v1.5 (110M). Same WordPiece tokenizer => identical chunks; only the
+# embedder differs. Cost: ~3x embedding time and 2x index size (768-d).
+base: ../rag.yaml
+index_dir: data/index_exp/bge_base
+embedding:
+  model: BAAI/bge-base-en-v1.5
+  revision: a5beb1e3e68b9ab74eb54cfd186867f64f240e1a   # pinned HF commit

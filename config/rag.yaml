@@ -1,0 +1,38 @@
+# Phase 2: chunking, indexing and retrieval evals. Hashed into every index/eval manifest.
+
+corpus_dir: data/corpus
+index_dir: data/index
+embedding_cache_dir: data/emb_cache   # shared across experiments; keyed by model revision + text hash
+eval_dir: data/eval
+seed: 13
+
+chunking:
+  # Measured in the embedding model's tokens (bge-*-v1.5 truncates at 512). This corpus is
+  # ~2.8-3.2 chars/token, so character budgets silently overflowed for ~50% of chunks.
+  max_tokens: 480           # incl. [CLS]/[SEP]; headroom for the tokenizer's own edge cases
+  min_tokens: 60            # smaller heading sections merge into the next one
+  qa_answer_tokens: 160     # answer budget inside an issue/discussion QA card
+  max_chunks_per_record: 40 # thread chunks per issue/discussion (largest issue is 351k chars); docs uncapped
+  max_tokens_by_source:
+    release_notes: 128      # EXP-1 (docs/experiments.md): list-like notes need fine chunks for dense retrieval
+
+embedding:
+  model: BAAI/bge-small-en-v1.5
+  revision: 5c38ec7c405ec4b44b94cc5a9bb96e735b38267a   # pinned HF commit
+  query_instruction: "Represent this sentence for searching relevant passages: "
+  batch_size: 64
+  device: auto              # mps on Apple silicon, cuda if present, else cpu
+
+retrieval:
+  k: 10
+  candidates: 100           # per-retriever depth before fusion (dense search is exact)
+  rrf_k: 60
+  query_mode: clean         # EXP-3: strip code/env/template noise from issue-style questions
+
+evals:
+  max_query_chars: 1500
+  sets:
+    docs_link: {max: null}             # real: maintainer answers that link a docs page
+    engine_args_version: {max: 150}    # synthetic: version-specific engine-arg defaults
+    release_lookup: {max: 150}         # synthetic: which release shipped a change
+  label_sheet_size: 250

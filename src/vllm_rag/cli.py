@@ -207,5 +207,86 @@ def all_(
         typer.echo(f"[http] {json.dumps(rt.client.stats, sort_keys=True)}")
 
 
+# --------------------------------------------------------------------- Phase 2
+
+index_app = typer.Typer(no_args_is_help=True, help="Chunk the corpus and build retrieval indexes.")
+eval_app = typer.Typer(no_args_is_help=True, help="Build eval sets and run retrieval evals.")
+app.add_typer(index_app, name="index")
+app.add_typer(eval_app, name="eval")
+RagConfigOpt = Annotated[Path, typer.Option("--config", help="Phase 2 config.")]
+
+
+def _rag(config: Path):
+    from .rag.config import load_rag_config
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    for noisy in ("httpx", "sentence_transformers", "huggingface_hub", "bm25s"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
+    return load_rag_config(config)
+
+
+@index_app.command("build")
+def index_build(config: RagConfigOpt = Path("config/rag.yaml")) -> None:
+    """Chunk the corpus (token-sized) and build BM25 + dense indexes. Unchanged stages are skipped."""
+    from .rag.build import build_index
+
+    manifest = build_index(_rag(config))
+    typer.echo(json.dumps({k: manifest[k] for k in ("chunks", "dense") if k in manifest}, indent=1))
+
+
+@eval_app.command("build-sets")
+def eval_build_sets(
+    config: RagConfigOpt = Path("config/rag.yaml"),
+    corpus_config: Annotated[Path, typer.Option(help="Phase 1 config (for the vLLM clone)")] = Path(
+        "config/corpus.yaml"
+    ),
+) -> None:
+    """Derive eval sets from the corpus and write the hand-labelling sheet."""
+    from .evals.datasets import build_eval_sets
+
+    cfg = _rag(config)
+    corpus_cfg = load_config(corpus_config)
+    repo = VllmRepo(corpus_cfg.paths.repo_dir, f"https://github.com/{corpus_cfg.repo}.git")
+    mkdocs_yaml = repo.read_file(corpus_cfg.docs.tags[-1], "mkdocs.yaml")
+    stats = build_eval_sets(
+        cfg.corpus_dir,
+        cfg.eval_dir,
+        cfg.seed,
+        {name: s.max for name, s in cfg.evals.sets.items()},
+        cfg.evals.max_query_chars,
+        mkdocs_yaml,
+        cfg.evals.label_sheet_size,
+    )
+    typer.echo(json.dumps(stats, indent=1))
+
+
+@eval_app.command("run")
+def eval_run(
+    name: Annotated[str, typer.Option(help="Results go to data/eval/results/<name>/")] = "baseline",
+    config: RagConfigOpt = Path("config/rag.yaml"),
+) -> None:
+    """Run BM25, dense and hybrid retrieval over every eval set."""
+    from .evals.runner import render_summary, run_eval
+
+    summary = run_eval(_rag(config), name)
+    typer.echo(render_summary(summary, name))
+
+
+@eval_app.command("compare")
+def eval_compare(
+    baseline: Annotated[str, typer.Argument(help="Baseline run name")],
+    candidate: Annotated[str, typer.Argument(help="Candidate run name")],
+    config: RagConfigOpt = Path("config/rag.yaml"),
+) -> None:
+    """Paired bootstrap comparison of two runs; writes results/<candidate>/vs_<baseline>.md."""
+    from .evals.compare import compare_runs, render_comparison
+
+    cfg = _rag(config)
+    cmp = compare_runs(cfg.eval_dir / "results", baseline, candidate, cfg.seed)
+    md = render_comparison(cmp)
+    (cfg.eval_dir / "results" / candidate / f"vs_{baseline}.md").write_text(md)
+    typer.echo(md)
+
+
 if __name__ == "__main__":
     app()

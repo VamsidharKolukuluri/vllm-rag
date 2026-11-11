@@ -1,0 +1,10 @@
+# EXP-4 hypothesis: first-stage retrievers score query and chunk independently; a
+# cross-encoder reading both together ranks the right passage higher, especially for long
+# real-user questions (docs_link). Adds retriever "hybrid+rerank" (top 30 hybrid candidates
+# re-scored); the other retrievers are unchanged, so it's compared against them in-run.
+base: ../rag.yaml
+retrieval:
+  rerank:
+    model: BAAI/bge-reranker-base
+    revision: 2cfc18c9415c912f9d8155881c133215df768a70   # pinned HF commit
+    top_n: 30

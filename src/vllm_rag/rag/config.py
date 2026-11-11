@@ -1,0 +1,92 @@
+"""Typed loader for config/rag.yaml."""
+
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+
+import yaml
+from pydantic import BaseModel
+
+
+class ChunkingConfig(BaseModel):
+    max_tokens: int = 480
+    min_tokens: int = 60
+    qa_answer_tokens: int = 160
+    max_chunks_per_record: int = 40
+    # per source_type override of max_tokens (e.g. finer chunks for list-like release notes)
+    max_tokens_by_source: dict[str, int] = {}
+
+
+class EmbeddingConfig(BaseModel):
+    model: str
+    revision: str
+    query_instruction: str = ""
+    batch_size: int = 64
+    device: str = "auto"
+
+
+class RerankConfig(BaseModel):
+    model: str
+    revision: str
+    top_n: int = 30  # hybrid candidates re-scored by the cross-encoder
+    batch_size: int = 32
+    max_length: int = 512
+
+
+class RetrievalConfig(BaseModel):
+    k: int = 10
+    candidates: int = 100
+    rrf_k: int = 60
+    # raw | title | clean (see rag/query.py). Applied to the query text before retrieval.
+    query_mode: str = "raw"
+    rerank: RerankConfig | None = None
+
+
+class EvalSetConfig(BaseModel):
+    max: int | None = None
+
+
+class EvalsConfig(BaseModel):
+    max_query_chars: int = 1500
+    sets: dict[str, EvalSetConfig]
+    label_sheet_size: int = 250
+
+
+class RagConfig(BaseModel):
+    corpus_dir: Path
+    index_dir: Path
+    embedding_cache_dir: Path = Path("data/emb_cache")
+    eval_dir: Path
+    seed: int = 13
+    chunking: ChunkingConfig
+    embedding: EmbeddingConfig
+    retrieval: RetrievalConfig
+    evals: EvalsConfig
+    config_sha256: str = ""
+
+
+def _merge(base: dict, override: dict) -> dict:
+    out = dict(base)
+    for k, v in override.items():
+        out[k] = _merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
+
+
+def _resolve(path: Path) -> tuple[dict, list[bytes]]:
+    """Load a config; `base: <path>` (relative to this file) is loaded first and deep-merged."""
+    raw = path.read_bytes()
+    data = yaml.safe_load(raw) or {}
+    base_ref = data.pop("base", None)
+    if base_ref is None:
+        return data, [raw]
+    base, raws = _resolve((path.parent / base_ref).resolve())
+    return _merge(base, data), [*raws, raw]
+
+
+def load_rag_config(path: Path) -> RagConfig:
+    data, raws = _resolve(path)
+    cfg = RagConfig.model_validate(data)
+    # hash of every file in the chain, so an experiment's results trace back to base + diff
+    cfg.config_sha256 = hashlib.sha256(b"\0".join(raws)).hexdigest()
+    return cfg

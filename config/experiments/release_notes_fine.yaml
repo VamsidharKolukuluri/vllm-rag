@@ -1,0 +1,8 @@
+# Hypothesis: dense retrieval misses release-note changes because each 480-token chunk is a
+# list of ~20 PR one-liners, so a single change is a small fraction of the embedding.
+# Change: release notes chunked at 128 tokens (a few bullets each). Everything else = base.
+base: ../rag.yaml
+index_dir: data/index_exp/release_notes_fine
+chunking:
+  max_tokens_by_source:
+    release_notes: 128

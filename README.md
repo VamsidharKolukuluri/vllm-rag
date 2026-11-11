@@ -4,7 +4,11 @@ A version-aware RAG assistant over the [vLLM](https://github.com/vllm-project/vl
 Built for rigorous evals and reproducible numbers: one command rebuilds the corpus, and a
 manifest of hashes proves you got the same one.
 
-**Status: Phase 1 — corpus ingestion.** Retrieval, embeddings and the LLM layer come later.
+**Status:**
+- **Phase 1:** corpus ingestion. Done.
+- **Phase 2:** chunking, retrieval and retrieval evals. In progress; see
+  [docs/experiments.md](docs/experiments.md) for every measured change.
+- **Phase 3:** the LLM answer layer. Next.
 
 ## Quickstart
 
@@ -244,6 +248,56 @@ every release. Each detection records `source`, `confidence` and `resolution`.
   - GraphQL `RATE_LIMITED`: handled the same way
   - expensive queries: if a GraphQL page returns 502, the page size is halved and retried
 
+## Phase 2: retrieval and evals
+
+```bash
+uv run vllm-rag index build         # chunk + BM25 + dense (~15 min first time on Apple M3; cached after)
+uv run vllm-rag eval build-sets     # derive eval sets + write the hand-labelling sheet
+uv run vllm-rag eval run --name v2  # BM25 / dense / hybrid x mixed / per-source / per-source+version
+uv run vllm-rag eval compare v0_baseline v2   # paired bootstrap deltas between two runs
+```
+
+**Chunking** (`rag/chunking.py`)
+- Chunks are sized in the embedding model's own tokens (at most 480), not characters. This
+  corpus averages about 3 chars/token, so character budgets silently truncated about half the
+  chunks for the dense model.
+- **Docs** are split per heading section with a "Page > Section > Subsection" breadcrumb. The
+  engine-args page becomes roughly one chunk per flag.
+- **Issues** get one QA card (question, accepted answer, resolving PR, the release it shipped in),
+  plus thread chunks.
+- **Release notes** use 128-token chunks; see EXP-1.
+
+**Retrieval** (`rag/indexes.py`)
+- Retrievers: BM25 (bm25s + Snowball), dense (`bge-small-en-v1.5`, pinned revision, exact
+  search), and hybrid (reciprocal rank fusion).
+- Masks are applied *before* ranking, so restricted searches (one source, or one docs version)
+  are as deep as unrestricted ones.
+- Embeddings are cached by text hash and model revision, so a chunking experiment only
+  re-embeds what changed.
+
+**Evals** (`evals/`). Three automatically labelled sets, each with its bias documented:
+- 179 real questions whose maintainer answer linked a docs page
+- 57 version-specific engine-arg questions
+- 150 release lookups
+
+Metrics are record-level recall@k and MRR@10 with bootstrap 95% CIs, and comparisons between
+runs are *paired*. A question's own issue is always excluded from its results (leakage
+guard). `data/eval/label_sheet.csv` holds 250 stratified real questions for hand labelling;
+that set becomes the held-out test.
+
+**Results so far** (MRR@10, v0 → v2; details and CIs in [docs/experiments.md](docs/experiments.md))
+
+| set | v0 hybrid, mixed | v2 best setup |
+|---|---|---|
+| docs_link (real questions) | 0.018 | 0.248 (dense, per-source) |
+| engine_args_version | 0.342 | 0.775 (BM25, per-source + version filter) |
+| release_lookup | 0.235 | 0.992 (BM25, per-source) |
+
+The biggest wins came from structure, not models:
+- returning per-source result lists instead of one mixed top-k
+- filtering docs to the version the user names
+- chunking list-like release notes finer
+
 ## Known gaps
 - **Other build-time generated docs content** (metrics tables, attention-backend priority
   tables) still needs vLLM imported to produce. These blocks appear as
@@ -271,6 +325,11 @@ src/vllm_rag/ingest/
   releases.py issues.py discussions.py
   noise.py versions.py roles.py
   eval_pool.py manifest.py schema.py config.py
+src/vllm_rag/rag/            chunking, indexes (BM25/dense/RRF), query cleaning, reranking, build
+src/vllm_rag/evals/          eval-set derivation, metrics + bootstrap, runner, paired compare
+config/rag.yaml              Phase 2 config (pinned models, chunk sizes, retrieval)
+config/experiments/          one small YAML diff per experiment (inherits rag.yaml)
+docs/experiments.md          experiment log: hypothesis, change, paired result, decision
 tests/                       pytest, mocked transport + fixtures, no network
 ```
 

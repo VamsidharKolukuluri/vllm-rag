@@ -1,0 +1,4 @@
+# EXP-3: query preprocessing = title (index unchanged from base)
+base: ../rag.yaml
+retrieval:
+  query_mode: title

@@ -1,0 +1,66 @@
+"""Paired comparison of two eval runs over the same eval items.
+
+For each (set, retriever, variant) present in both runs, the per-item metric difference
+(candidate - baseline) is bootstrapped over items. A change counts as significant when the
+95% CI excludes 0. Runs must share eval-set files; mismatched sets are refused rather than
+compared on different items.
+"""
+
+from __future__ import annotations
+
+import json
+from collections import defaultdict
+from pathlib import Path
+from typing import Any
+
+from ..ingest.schema import read_jsonl
+from .metrics import paired_delta
+
+METRICS = ("recall@1", "recall@5", "mrr@10")
+
+
+def compare_runs(results_dir: Path, baseline: str, candidate: str, seed: int) -> dict[str, Any]:
+    sa = json.loads((results_dir / baseline / "summary.json").read_text())
+    sb = json.loads((results_dir / candidate / "summary.json").read_text())
+    for set_name in set(sa["sets"]) & set(sb["sets"]):
+        if sa["sets"][set_name]["file_sha256"] != sb["sets"][set_name]["file_sha256"]:
+            raise ValueError(f"{set_name}: runs used different eval-set files; not comparable")
+
+    def by_key(run: str) -> dict[tuple, dict[str, dict]]:
+        out: dict[tuple, dict[str, dict]] = defaultdict(dict)
+        for row in read_jsonl(results_dir / run / "per_item.jsonl"):
+            out[(row["set"], row["retriever"], row["variant"])][row["item"]] = row["metrics"]
+        return out
+
+    a, b = by_key(baseline), by_key(candidate)
+    rows = []
+    for key in sorted(set(a) & set(b)):
+        items = sorted(set(a[key]) & set(b[key]))
+        base = [a[key][i] for i in items]
+        cand = [b[key][i] for i in items]
+        deltas = {m: paired_delta(cand, base, m, seed) for m in METRICS if m in base[0]}
+        rows.append({"set": key[0], "retriever": key[1], "variant": key[2], "n": len(items), "delta": deltas})
+    return {"baseline": baseline, "candidate": candidate, "rows": rows}
+
+
+def render_comparison(cmp: dict[str, Any]) -> str:
+    lines = [
+        f"# {cmp['candidate']} vs {cmp['baseline']} (paired, candidate - baseline)",
+        "",
+        "| set | retriever | variant | n | " + " | ".join(f"Δ {m}" for m in METRICS) + " |",
+        "|---|---|---|---|" + "---|" * len(METRICS),
+    ]
+    for r in cmp["rows"]:
+        cells = []
+        for m in METRICS:
+            d = r["delta"].get(m)
+            if not d:
+                cells.append("—")
+                continue
+            sig = "**" if d["ci95"][0] > 0 or d["ci95"][1] < 0 else ""
+            cells.append(f"{sig}{d['mean']:+.3f}{sig} [{d['ci95'][0]:+.2f}, {d['ci95'][1]:+.2f}]")
+        lines.append(
+            f"| {r['set']} | {r['retriever']} | {r['variant']} | {r['n']} | " + " | ".join(cells) + " |"
+        )
+    lines += ["", "Bold: 95% paired-bootstrap CI excludes 0."]
+    return "\n".join(lines) + "\n"
