@@ -38,6 +38,22 @@ Individual sources: `ingest docs`, `ingest releases`, `ingest issues`, `ingest d
 
 ### Reproducing published numbers
 
+One command, from a fresh clone to verified retrieval numbers:
+
+```bash
+GITHUB_TOKEN=... scripts/reproduce.sh     # or OFFLINE=1 scripts/reproduce.sh with an existing data/cache
+```
+
+It builds the corpus, then compares each file's record count and sha256 with
+`reference/corpus_manifest.json`. It then builds the index, derives the eval sets and runs
+every retriever. Finally, `vllm-rag eval verify` checks all 144 metric means against
+`reference/v2_summary.json`:
+- **Same hardware:** an exact match.
+- **Different backends (MPS / CUDA / CPU):** within ±0.01, since float differences can swap
+  near-tied dense ranks.
+
+The steps behind the corpus half:
+
 1. Check out the commit that produced them. `config/corpus.yaml` pins the docs tags, the
    snapshot date and the eval cutoff, and its sha256 is in `manifest.json`.
 2. Run `uv run vllm-rag ingest all`.
@@ -337,6 +353,8 @@ config/rag.yaml              Phase 2 config (pinned models, chunk sizes, retriev
 config/experiments/          one small YAML diff per experiment (inherits rag.yaml)
 docs/experiments.md          experiment log: hypothesis, change, paired result, decision
 docs/labelling.md            hand-labelling guide for the held-out test set
+reference/                   committed manifests + v2 eval summary that reproduce.sh verifies against
+scripts/reproduce.sh         one command: corpus -> index -> evals -> verify
 tests/                       pytest, mocked transport + fixtures, no network
 ```
 

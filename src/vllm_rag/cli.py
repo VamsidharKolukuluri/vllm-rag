@@ -347,5 +347,25 @@ def eval_compare(
     typer.echo(md)
 
 
+@eval_app.command("verify")
+def eval_verify(
+    name: Annotated[str, typer.Argument(help="Run to check, e.g. repro")],
+    reference: Annotated[Path, typer.Option(help="Committed reference summary")] = Path(
+        "reference/v2_summary.json"
+    ),
+    tol: Annotated[float, typer.Option(help="Max |difference| per metric mean")] = 0.01,
+    config: RagConfigOpt = Path("config/rag.yaml"),
+) -> None:
+    """Check a run's numbers against the committed reference (exit 1 if any metric is off by > tol)."""
+    from .evals.compare import verify_against_reference
+
+    cfg = _rag(config)
+    summary = json.loads((cfg.eval_dir / "results" / name / "summary.json").read_text())
+    result = verify_against_reference(summary, json.loads(reference.read_text()), tol)
+    typer.echo(json.dumps(result, indent=1))
+    if not result["ok"]:
+        raise typer.Exit(1)
+
+
 if __name__ == "__main__":
     app()

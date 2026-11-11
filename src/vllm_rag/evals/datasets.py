@@ -352,7 +352,11 @@ def write_label_sheet(rows: list[dict], path: Path) -> None:
 
 def _sheet_has_labels(path: Path) -> bool:
     with path.open(newline="", encoding="utf-8") as f:
-        return any(any((row.get(k) or "").strip() for k in LABEL_FIELDS) for row in csv.DictReader(f))
+        # candidates count too: labels may already refer to them by number (c3)
+        return any(
+            any((row.get(k) or "").strip() for k in (*LABEL_FIELDS, "candidates"))
+            for row in csv.DictReader(f)
+        )
 
 
 # ------------------------------------------------------------------ assemble

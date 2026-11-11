@@ -64,3 +64,53 @@ def render_comparison(cmp: dict[str, Any]) -> str:
         )
     lines += ["", "Bold: 95% paired-bootstrap CI excludes 0."]
     return "\n".join(lines) + "\n"
+
+
+def verify_against_reference(
+    summary: dict[str, Any], reference: dict[str, Any], tol: float
+) -> dict[str, Any]:
+    """Compare a run's metric means to a committed reference summary.
+
+    Exact equality holds on the same hardware (runs are deterministic), but float differences
+    between MPS / CUDA / CPU can flip near-tied dense ranks, so means are compared within `tol`.
+    Eval-set hashes are reported separately: if they differ, the corpus differs (e.g. GitHub
+    comments edited after the snapshot) and the numbers aren't expected to match exactly.
+    """
+    checked, failures, set_hash_mismatch = 0, [], []
+    if summary.get("split", "all") != reference.get("split", "all"):
+        failures.append(f"split differs: run {summary.get('split')!r}, reference {reference.get('split')!r}")
+        return {
+            "metrics_checked": 0,
+            "tolerance": tol,
+            "failures": failures,
+            "eval_sets_differ": [],
+            "ok": False,
+        }
+    for set_name, ref_set in reference["sets"].items():
+        run_set = summary["sets"].get(set_name)
+        if run_set is None:
+            failures.append(f"{set_name}: missing from run")
+            continue
+        if run_set["file_sha256"] != ref_set["file_sha256"]:
+            set_hash_mismatch.append(set_name)
+        for key, ref_agg in ref_set["results"].items():
+            run_agg = run_set["results"].get(key)
+            if run_agg is None:
+                failures.append(f"{set_name} {key}: missing from run")
+                continue
+            for metric, ref_val in ref_agg.items():
+                if not isinstance(ref_val, dict) or "mean" not in ref_val:
+                    continue
+                checked += 1
+                diff = run_agg[metric]["mean"] - ref_val["mean"]
+                if abs(diff) > tol:
+                    failures.append(
+                        f"{set_name} {key} {metric}: {run_agg[metric]['mean']:.4f} vs {ref_val['mean']:.4f}"
+                    )
+    return {
+        "metrics_checked": checked,
+        "tolerance": tol,
+        "failures": failures,
+        "eval_sets_differ": set_hash_mismatch,
+        "ok": not failures,
+    }

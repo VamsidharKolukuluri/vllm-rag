@@ -1,0 +1,172 @@
+{
+  "config_sha256": "aeed959d3b20d490ce3877bfe99744f8d6cba4e5bd8feaf1d545833c0a8c535b",
+  "eval_cutoff_date": "2025-06-01T00:00:00Z",
+  "files": {
+    "discussions": {
+      "bytes": 499677,
+      "path": "discussions.jsonl",
+      "records": 92,
+      "sha256": "35225bd5243fbcd0468fce053507340a835caf7c827171f846550e643ea9a78b"
+    },
+    "docs": {
+      "bytes": 7681933,
+      "path": "docs.jsonl",
+      "records": 471,
+      "sha256": "6bdd214b600d6a59d512c30e6e7f9088f51eadbb22b7b4b4668706b824b25abf"
+    },
+    "eval_candidates": {
+      "bytes": 21085170,
+      "path": "eval_candidates.jsonl",
+      "records": 3915,
+      "sha256": "306bf76936922ce4fcfff57271789661ba2e6ca29e4ac57b4f54e4c1979e8e4e"
+    },
+    "issues": {
+      "bytes": 107736993,
+      "path": "issues.jsonl",
+      "records": 9068,
+      "sha256": "8514331d38c692f159e83cb685fa7cbae7d78fe54deae92f3be8c56940f9ea41"
+    },
+    "release_notes": {
+      "bytes": 1284855,
+      "path": "release_notes.jsonl",
+      "records": 99,
+      "sha256": "cb16e96f2588dbab9d9251bd43c70638a5bd8a235c72c82dfc4b87a9a7bfd3f4"
+    }
+  },
+  "repo": "vllm-project/vllm",
+  "snapshot_date": "2026-11-10T00:00:00Z",
+  "sources": {
+    "discussions": {
+      "answer_confidence": {
+        "low": 75,
+        "medium": 17
+      },
+      "cached_nodes": 489,
+      "complete_crawl": true,
+      "kept": 92,
+      "outcomes": {
+        "maintainer_reply": 92,
+        "no_resolution": 397
+      },
+      "watermark": "2026-11-10T12:17:31Z",
+      "with_detected_version": 3
+    },
+    "docs": {
+      "dropped_stub": 0,
+      "engine_args_reconstruction": {
+        "v0.27.1": {
+          "bound_to_config": 199,
+          "flags": 222,
+          "unresolved_fields": 0,
+          "with_help": 215
+        },
+        "v0.28.0": {
+          "bound_to_config": 199,
+          "flags": 224,
+          "unresolved_fields": 0,
+          "with_help": 216
+        },
+        "v0.29.0": {
+          "bound_to_config": 205,
+          "flags": 231,
+          "unresolved_fields": 0,
+          "with_help": 222
+        },
+        "v0.30.0": {
+          "bound_to_config": 210,
+          "flags": 238,
+          "unresolved_fields": 0,
+          "with_help": 228
+        },
+        "v0.31.0": {
+          "bound_to_config": 217,
+          "flags": 247,
+          "unresolved_fields": 0,
+          "with_help": 237
+        },
+        "v0.32.0": {
+          "bound_to_config": 220,
+          "flags": 251,
+          "unresolved_fields": 0,
+          "with_help": 241
+        }
+      },
+      "excluded_by_glob": 78,
+      "page_versions_total": 1287,
+      "pages_per_tag": {
+        "v0.27.1": 202,
+        "v0.28.0": 206,
+        "v0.29.0": 211,
+        "v0.30.0": 215,
+        "v0.31.0": 223,
+        "v0.32.0": 230
+      },
+      "pages_with_generated_omitted": 12,
+      "pages_with_missing_includes": 0,
+      "slice": false,
+      "tag_commits": {
+        "v0.27.1": "6e448d0ea9bf3d88d898b65449ca6dc2aec170ac",
+        "v0.28.0": "2cf0a6915ce544dc493a0990f2ea38d81601128a",
+        "v0.29.0": "98dff2a81d747d1dba01a47f939f48c3526d4206",
+        "v0.30.0": "ced6857afa0ea7b2e3f0846a62e1394e90f15607",
+        "v0.31.0": "db9527a46873454610df6dbedf79a36d6bf1a7f6",
+        "v0.32.0": "5df63a7203cdb9328d824a27b682e77c7b9928be"
+      },
+      "tags": [
+        "v0.27.1",
+        "v0.28.0",
+        "v0.29.0",
+        "v0.30.0",
+        "v0.31.0",
+        "v0.32.0"
+      ],
+      "unique_records": 471
+    },
+    "eval_candidates": {
+      "cutoff_date": "2025-06-01T00:00:00Z",
+      "discussions": 0,
+      "issues": 3915,
+      "total": 3915,
+      "with_detected_version": 1642
+    },
+    "issues": {
+      "answer_confidence": {
+        "high": 3099,
+        "low": 2466,
+        "medium": 3503
+      },
+      "cached_nodes": 16919,
+      "codeowners_logins": 58,
+      "comments_dropped": {
+        "bot": 5416,
+        "claim": 388,
+        "empty": 19,
+        "empty_after_clean": 31,
+        "ping": 1016
+      },
+      "complete_crawl": true,
+      "kept": 9068,
+      "outcomes": {
+        "both": 1362,
+        "excluded_label": 1,
+        "maintainer_answer": 5969,
+        "merged_pr": 1737,
+        "no_resolution": 7835,
+        "outside_snapshot": 15
+      },
+      "watermark": "2026-11-10T17:36:44Z",
+      "with_detected_version": 3171
+    },
+    "release_notes": {
+      "after_snapshot": 0,
+      "draft": 0,
+      "fetched": 109,
+      "kept": 99,
+      "prerelease": 10
+    }
+  },
+  "tool": {
+    "name": "vllm-rag",
+    "version": "0.1.0"
+  }
+}

@@ -86,10 +86,26 @@ def test_gold_groups_union_threads():
 
 def test_build_sets_never_overwrites_a_labelled_sheet(tmp_path):
     path = tmp_path / "label_sheet.csv"
-    write_label_sheet([sheet_row("issue:1")], path)
+    write_label_sheet([sheet_row("issue:1", candidates="")], path)
     assert not _sheet_has_labels(path)
+    write_label_sheet([sheet_row("issue:1")], path)
+    assert _sheet_has_labels(path)  # labels may refer to candidates by number
     write_label_sheet([sheet_row("issue:1", gold_answer="use --enable-lora")], path)
     assert _sheet_has_labels(path)
     assert read_sheet(path)[0]["gold_answer"] == "use --enable-lora"
     with path.open() as f:
         assert set(LABEL_FIELDS) <= set(csv.DictReader(f).fieldnames)
+
+
+def test_verify_against_reference():
+    from vllm_rag.evals.compare import verify_against_reference
+
+    def summary(mrr, split="all", sha="a"):
+        agg = {"n": 3, "mrr@10": {"mean": mrr, "ci95": [0, 1]}}
+        return {"split": split, "sets": {"s": {"file_sha256": sha, "results": {"bm25|mixed": agg}}}}
+
+    ref = summary(0.5)
+    assert verify_against_reference(summary(0.505), ref, 0.01)["ok"]
+    bad = verify_against_reference(summary(0.53, sha="b"), ref, 0.01)
+    assert not bad["ok"] and bad["eval_sets_differ"] == ["s"] and bad["metrics_checked"] == 1
+    assert "split differs" in verify_against_reference(summary(0.5, "dev"), ref, 0.01)["failures"][0]
