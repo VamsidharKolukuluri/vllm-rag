@@ -73,7 +73,7 @@ def test_import_labels_round_trip_and_validation():
     assert result["report"] == {"rows": 5, "unlabelled": 1, "answerable": 1, "unanswerable": 1, "errors": 2}
     assert set(result["errors"]) == {"issue:4", "issue:5"} and len(result["errors"]["issue:5"]) == 2
     one, two = items
-    assert one["id"] == "hand_labelled:issue:1" and one["exclude"] == ["issue:1"]
+    assert one["id"] == "labelled:issue:1" and one["exclude"] == ["issue:1"]
     assert one["gold"] == {"paths": ["docs/serving/lora.md"], "records": []}
     assert one["applies_to_versions"] == [">=0.29.0", "0.30.0"] and one["query"] == "T1\n\nq"
     assert two["answerable"] is False and two["gold"] == {"paths": [], "records": []}
@@ -109,3 +109,53 @@ def test_verify_against_reference():
     bad = verify_against_reference(summary(0.53, sha="b"), ref, 0.01)
     assert not bad["ok"] and bad["eval_sets_differ"] == ["s"] and bad["metrics_checked"] == 1
     assert "split differs" in verify_against_reference(summary(0.5, "dev"), ref, 0.01)["failures"][0]
+
+
+def test_audit_sample_and_score():
+    from vllm_rag.evals.labels import build_audit_sheet, score_audit
+
+    rows = [
+        sheet_row(f"issue:{i}", answerable_y_n="y", gold_sources="docs/serving/lora.md", labelled_by="claude")
+        for i in range(10)
+    ] + [sheet_row("issue:99", answerable_y_n="y", gold_sources="issue:7", labelled_by="alice")]
+    sheet = build_audit_sheet(rows, {}, {"docs/serving/lora.md": "LoRA"}, 4, 13, "claude")
+    assert len(sheet) == 4 and all(r["id"] != "issue:99" for r in sheet)
+    assert sheet == build_audit_sheet(rows, {}, {"docs/serving/lora.md": "LoRA"}, 4, 13, "claude")  # seeded
+    assert sheet[0]["model_gold_sources"] == "docs/serving/lora.md | LoRA"
+    for r, (a, s) in zip(sheet, [("y", "y"), ("y", "partial"), ("n", "n"), ("y", "")], strict=True):
+        r.update(agree_answerable_y_n=a, agree_sources_y_partial_n=s)
+    got = score_audit(sheet, 13)
+    assert got["answerable"]["agreement"] == 0.75 and got["sources"] == {
+        **got["sources"],
+        "n": 3,
+        "agreement": 0.5,
+    }
+    assert got["answer"] == {"n": 0}
+
+
+def test_export_and_apply_labels_round_trip():
+    from vllm_rag.evals.labels import apply_labels, export_labels
+
+    rows = [
+        sheet_row("issue:1", answerable_y_n="y", gold_sources="c1; issue:7", labelled_by="claude"),
+        sheet_row("issue:2"),
+    ]
+    exported = export_labels(rows)
+    assert [e["id"] for e in exported] == ["issue:1"]
+    assert exported[0]["gold_sources"] == "docs/serving/lora.md; issue:7" and "question" not in exported[0]
+
+    fresh = [sheet_row("issue:1"), sheet_row("issue:2", answerable_y_n="n", labelled_by="bob")]
+    labels = exported + [{"id": "issue:2", "answerable_y_n": "y"}, {"id": "issue:404", "answerable_y_n": "n"}]
+    result = apply_labels(fresh, labels)
+    assert result == {"applied": 1, "unchanged": 0, "conflicts": ["issue:2"], "unknown_ids": ["issue:404"]}
+    assert fresh[0]["gold_sources"] == "docs/serving/lora.md; issue:7" and fresh[0]["labelled_by"] == "claude"
+    assert fresh[1]["answerable_y_n"] == "n"  # existing label kept
+    assert apply_labels(fresh, exported)["unchanged"] == 1
+
+
+def test_parse_versions_accepts_real_vllm_version_shapes():
+    from vllm_rag.evals.labels import parse_versions
+
+    specs, errors = parse_versions("0.9.0.1, >=0.10.1.1, 0.6.1.post1, 0.11.0rc2, 0.15.x, all, <0.10.0")
+    assert errors == [] and specs[0] == "0.9.0.1"
+    assert parse_versions("nightly")[1] and parse_versions("main")[1]

@@ -43,6 +43,8 @@ class RetrievalConfig(BaseModel):
     # raw | title | clean (see rag/query.py). Applied to the query text before retrieval.
     query_mode: str = "raw"
     rerank: RerankConfig | None = None
+    # retriever per source list (docs / threads / release_notes) for the "routed" retriever
+    routing: dict[str, str] = {"docs": "dense", "threads": "hybrid", "release_notes": "bm25"}
 
 
 class EvalSetConfig(BaseModel):

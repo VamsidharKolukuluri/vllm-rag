@@ -283,7 +283,7 @@ def eval_import_labels(
     config: RagConfigOpt = Path("config/rag.yaml"),
     corpus_config: CorpusConfigOpt = Path("config/corpus.yaml"),
 ) -> None:
-    """Validate the filled label sheet and write data/eval/hand_labelled.jsonl (exit 1 on errors)."""
+    """Validate the filled label sheet and write data/eval/labelled.jsonl (exit 1 on errors)."""
     from .evals.datasets import docs_path_resolver, load_redirects
     from .evals.labels import import_labels, read_sheet
     from .ingest.schema import read_jsonl, write_jsonl
@@ -307,7 +307,7 @@ def eval_import_labels(
         resolve,
         cfg.evals.max_query_chars,
     )
-    write_jsonl(cfg.eval_dir / "hand_labelled.jsonl", items)
+    write_jsonl(cfg.eval_dir / "labelled.jsonl", items)
     typer.echo(json.dumps(result, indent=1))
     if result["errors"]:
         typer.echo(
@@ -347,11 +347,99 @@ def eval_compare(
     typer.echo(md)
 
 
+@eval_app.command("export-labels")
+def eval_export_labels(
+    out: Annotated[Path, typer.Argument(help="Output CSV")] = Path("reference/labels.csv"),
+    config: RagConfigOpt = Path("config/rag.yaml"),
+) -> None:
+    """Write the sheet's labels (no question text; c<N> refs resolved) to a committable CSV."""
+    import csv
+
+    from .evals.labels import EXPORT_FIELDS, export_labels, read_sheet
+
+    cfg = _rag(config)
+    labels = export_labels(read_sheet(cfg.eval_dir / "label_sheet.csv"))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with out.open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=EXPORT_FIELDS)
+        w.writeheader()
+        w.writerows(labels)
+    typer.echo(f"wrote {len(labels)} labelled rows to {out}")
+
+
+@eval_app.command("apply-labels")
+def eval_apply_labels(
+    src: Annotated[Path, typer.Argument(help="Labels as CSV (export-labels format) or JSONL")] = Path(
+        "reference/labels.csv"
+    ),
+    labelled_by: Annotated[str | None, typer.Option(help="Override labelled_by for every row")] = None,
+    config: RagConfigOpt = Path("config/rag.yaml"),
+) -> None:
+    """Merge labels into data/eval/label_sheet.csv by id (never overwrites differing labels)."""
+    from .evals.labels import apply_labels, read_sheet, write_sheet
+    from .ingest.schema import read_jsonl
+
+    cfg = _rag(config)
+    sheet = cfg.eval_dir / "label_sheet.csv"
+    rows = read_sheet(sheet)
+    labels = read_jsonl(src) if src.suffix == ".jsonl" else read_sheet(src)
+    result = apply_labels(rows, labels, labelled_by)
+    write_sheet(rows, sheet)
+    typer.echo(json.dumps(result, indent=1))
+    if result["conflicts"] or result["unknown_ids"]:
+        raise typer.Exit(1)
+
+
+@eval_app.command("audit-sample")
+def eval_audit_sample(
+    n: Annotated[int, typer.Option(help="Rows to audit")] = 30,
+    labeller: Annotated[str, typer.Option(help="Whose labels to audit (labelled_by)")] = "claude",
+    config: RagConfigOpt = Path("config/rag.yaml"),
+) -> None:
+    """Write data/eval/audit_sheet.csv: a seeded sample of model labels for a human to check."""
+    import csv
+
+    from .evals.labels import AUDIT_FIELDS, AUDIT_INPUTS, build_audit_sheet, read_sheet
+    from .ingest.schema import read_jsonl
+
+    cfg = _rag(config)
+    path = cfg.eval_dir / "audit_sheet.csv"
+    if path.exists() and any(any(r.get(c, "").strip() for c in AUDIT_INPUTS) for r in read_sheet(path)):
+        raise typer.BadParameter(f"{path} already has reviewer answers; move it away first")
+    titles = {d["metadata"]["path"]: d["title"] for d in read_jsonl(cfg.corpus_dir / "docs.jsonl")}
+    for name in ("issues", "discussions", "release_notes"):
+        titles |= {r["id"]: r["title"] for r in read_jsonl(cfg.corpus_dir / f"{name}.jsonl")}
+    rows = build_audit_sheet(
+        read_sheet(cfg.eval_dir / "label_sheet.csv"),
+        {c["id"]: c for c in read_jsonl(cfg.corpus_dir / "eval_candidates.jsonl")},
+        titles,
+        n,
+        cfg.seed,
+        labeller,
+    )
+    with path.open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=AUDIT_FIELDS)
+        w.writeheader()
+        w.writerows(rows)
+    typer.echo(f"wrote {len(rows)} rows to {path}")
+
+
+@eval_app.command("audit-score")
+def eval_audit_score(config: RagConfigOpt = Path("config/rag.yaml")) -> None:
+    """Agreement between the reviewer and the model labels on the audit sheet."""
+    from .evals.labels import read_sheet, score_audit
+
+    cfg = _rag(config)
+    result = score_audit(read_sheet(cfg.eval_dir / "audit_sheet.csv"), cfg.seed)
+    (cfg.eval_dir / "audit_result.json").write_text(json.dumps(result, indent=1) + "\n")
+    typer.echo(json.dumps(result, indent=1))
+
+
 @eval_app.command("verify")
 def eval_verify(
     name: Annotated[str, typer.Argument(help="Run to check, e.g. repro")],
     reference: Annotated[Path, typer.Option(help="Committed reference summary")] = Path(
-        "reference/v2_summary.json"
+        "reference/v3_summary.json"
     ),
     tol: Annotated[float, typer.Option(help="Max |difference| per metric mean")] = 0.01,
     config: RagConfigOpt = Path("config/rag.yaml"),

@@ -278,6 +278,7 @@ SHEET_FIELDS = [
     "gold_sources",
     "applies_to_versions",
     "notes",
+    "labelled_by",  # who filled the labels: a person's handle, or "claude" for model labels
 ]
 LABEL_FIELDS = ("answerable_y_n", "gold_answer", "gold_sources", "applies_to_versions", "notes")
 _TOPIC = re.compile(r"^\[(?P<t>[^\]]+)\]")
@@ -337,6 +338,7 @@ def build_label_sheet(candidates: list[dict], size: int, rng: random.Random) -> 
                 "gold_sources": "",
                 "applies_to_versions": "",
                 "notes": "",
+                "labelled_by": "",
             }
         )
     return out

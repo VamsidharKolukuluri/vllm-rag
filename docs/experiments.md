@@ -23,12 +23,12 @@ uv run vllm-rag eval compare <baseline-run> <exp>
 | `docs_link` | 179 | real user questions (issue/discussion bodies) | the docs page a maintainer linked in the answer |
 | `engine_args_version` | 57 | synthetic, templated | the engine-args page *for the version asked about* |
 | `release_lookup` | 150 | synthetic, templated | the release whose notes contain the change |
+| `labelled` | 134 (+116 unanswerable) | real post-cutoff questions, model-labelled, human audit pending | every corpus source a good answer would cite (docs, threads, release notes) |
 
-**Caveat on selection bias.** There's no separate dev/test split yet, so every decision
-below was made on the same items it's reported on. Each experiment tested one pre-stated
-hypothesis rather than sweeping parameters, which limits the optimism. Before any parameter
-*tuning* (fusion weights, k, thresholds) the sets need a dev/test split. Your hand-labelled
-set (`data/eval/label_sheet.csv`) is the intended held-out test.
+**Caveat on selection bias.** EXP-0 to EXP-3 were decided on the same items they're
+reported on. Each tested one hypothesis stated in advance rather than sweeping parameters,
+which limits the optimism. EXP-5 introduced a dev/test split for tuning. EXP-6 adds
+`labelled`, a held-out set of real questions that no earlier decision touched.
 
 ---
 
@@ -121,7 +121,7 @@ sequences), and a 2× larger index.
 (dense alone isn't significant), and nothing elsewhere. A four-hour build on a laptop breaks
 the "clone, run one command, reproduce" goal for a modest, single-retriever gain. It stays a
 ready-to-run option (`config/experiments/bge_base.yaml`) for CUDA machines, and it should be
-re-tested against the hand-labelled real set.
+re-tested against the labelled real set.
 
 ## EXP-4: cross-encoder reranking, rejected (`rerank`)
 
@@ -169,23 +169,112 @@ Held-out **test**, weight 0.25 vs 1, paired:
 **Not adopted, despite the significant macro gain.** The gain comes entirely from the two
 synthetic sets, which are lexical by construction (templated questions that name the exact
 flag or PR title). On real user questions the change trends *negative*. Adopting it would
-optimize toward my own templates. Deferred until the hand-labelled real-question set can
+optimize toward my own templates. Deferred until the labelled real-question set can
 arbitrate. The principled follow-up is query-type routing (short keyword lookups →
 BM25-heavy; long natural-language questions → equal weights), validated on real questions.
 
 ---
 
-## Current state (v2) and open questions
+## EXP-6: the labelled real-question set, and what it settled (`v2_labelled`, `v3`)
 
-| set | best retriever (v2) | MRR@10 |
+**The set.** 250 post-cutoff questions, stratified by topic × answer confidence × whether a
+version is named, labelled per `docs/labelling.md`. Results: 134 answerable, with 177 gold
+sources, and 116 not answerable from the corpus. Many of the 116 were fixed in v0.33.0,
+after the snapshot; the rest are fixes found only in PR diffs, unresolved threads, or
+out-of-tree causes. The unanswerable rows are kept for Phase 3 abstention evals.
+
+How the labels were made, and the caveats that follow:
+- **Who labelled.** Five labelling agents wrote the labels (`labelled_by = claude`).
+  These are silver labels, and a human audit of 30 seeded rows is pending
+  (`eval audit-sample`, `eval audit-score`).
+- **Independent of the retrievers.** The agents searched the corpus text directly, so
+  39 of the 177 gold sources (22%) lie outside the BM25 + dense candidate pool. For 24
+  questions, *none* of the gold sources was in the pool.
+- **Pooling bias.** The pool came from bge-small. That slightly favours v2 over bge-base
+  in the comparison below, so treat a bge-base deficit with that in mind; a bge-base gain
+  is unaffected.
+- **Consistency.** 26 developer-facing rows (CI failures, refactors, trackers) are tagged
+  `[dev]` in notes. Where a release note lists the fixing PR, they count as answerable. One
+  row that broke this rule (issue:27078) was reconciled.
+
+**Scoring without peeking at the gold.** Gold types are mixed, and choosing the result list
+from the gold would leak the label. So `per_source` on this set searches all three lists
+(docs, threads, release notes) and scores the best rank in any of them. (My first version
+picked the lists from the gold; I caught and fixed that before reporting anything.)
+
+| MRR@10 (per_source+version) | bm25 | dense | hybrid | routed |
+|---|---|---|---|---|
+| labelled, all 134 | 0.491 [0.41–0.57] | 0.442 [0.37–0.52] | 0.472 [0.40–0.55] | **0.527** |
+| gold is a docs page (25) | 0.365 | **0.511** | 0.406 | — |
+| gold is a release note (75) | **0.481** | 0.331 | 0.390 | — |
+
+For comparison, a single mixed top-10 scores 0.18–0.20. Per-source lists are worth
++0.27–0.31, all significant: the EXP-0 finding holds on real questions.
+
+**The re-tests it settles**
+
+| question | paired Δ MRR@10 on `labelled` | decision |
 |---|---|---|
+| EXP-2: bge-base instead of bge-small | dense −0.029 [−0.08, +0.03]; hybrid +0.027 [−0.01, +0.07] | **closed: keep bge-small.** No gain on real questions. The docs_link-only hybrid gain (+0.053) doesn't generalise. |
+| EXP-5: dense weight 0.25 in RRF | hybrid +0.007 [−0.03, +0.04] | **closed: keep equal weights.** The gain is confined to the templated sets, as suspected. |
+
+**Routing by list (`routed`).** The table above shows dense winning on docs-page gold and
+BM25 on release-note gold, the same split as docs_link vs release_lookup. So `routed`
+uses a fixed retriever per list: dense for docs, BM25 for release notes, hybrid for
+threads. Disclosure: the mapping came from the derived sets' winners, but I saw the
+labelled-set breakdown before running it.
+
+| paired Δ MRR@10, routed minus … | bm25 | hybrid |
+|---|---|---|
+| labelled | +0.036 [−0.02, +0.09] | +0.055 [−0.00, +0.12] |
+| engine_args_version | **−0.250** [−0.35, −0.15] | **−0.200** [−0.27, −0.13] |
+
+**Not adopted.** It has the best point estimate on real questions, but nothing significant,
+and it's clearly worse on flag lookups. Those target docs but are lexical: "default of
+`--max-num-seqs`" needs exact term matching. Routing by *query type* rather than by list
+remains the open idea. It needs more labelled data to decide honestly.
+
+## Data fix: missing 0.8.x releases in the commit→release index (`v3`)
+
+**How it was found.** A labelling agent noticed a `fixed_in` that disagreed with the release
+notes. Measured across the corpus, 277 of 3,053 issue-linked PRs had release notes that
+named an *earlier* release than `fixed_in`.
+
+**Cause.** vLLM has branches named `v0.8.0` … `v0.8.5` alongside the tags. In that case
+`git for-each-ref --format=%(refname:short)` prints the tags as `tags/v0.8.0`. They then
+failed the release-name check and dropped out of the release index. Their commits mapped to
+0.8.5.post1, and the version detector didn't know them either: "vLLM 0.8.4" in an issue
+resolved to nothing.
+
+**Fix.**
+- Tag names come from `refname:lstrip=2`.
+- Every git call addresses tags as `refs/tags/…`, so a same-named branch can't shadow one.
+- A regression test reproduces the branch/tag clash.
+
+**Effect.**
+- **Release index:** 100 releases (was 94).
+- **Linked PRs:** 235 PRs corrected, all 0.8.5.post1 → 0.8.0–0.8.5.
+- **Version detection:** 269 issues gained a detected version.
+- **Disagreements with release notes:** 277 → 40. The residue is plausibly genuine
+  patch-release cherry-picks; see Known gaps in the README.
+- **Retrieval metrics:** unchanged. The eval items are identical (checked with
+  `items_sha256`, a hash over id/query/gold/exclude), and every v3 − v2 delta is 0 within
+  its CI. It's a correctness fix to version facts, which Phase 3 answers will state.
+
+---
+
+## Current state (v3) and open questions
+
+| set | best retriever (v3) | MRR@10 |
+|---|---|---|
+| labelled (real, held-out) | bm25, per_source+version | 0.491 (routed 0.527, n.s.) |
 | docs_link | dense, per_source | 0.248 |
 | engine_args_version | bm25, per_source+version | 0.775 |
 | release_lookup | bm25, per_source | 0.992 |
 
-- **Hybrid (equal-weight RRF) is never the best.** BM25 wins on the templated synthetic sets,
-  which are lexical by construction, and dense wins on real questions. Weighting or routing by
-  query type is the obvious next step, but it's a tuned choice, so it waits for a dev/test split.
-- **`docs_link` is the hard, realistic set.** Even the best setup puts the linked page in the
-  top 10 for under half of the questions. Part of that is label noise: a maintainer links one
-  page, but several could answer the question. The hand-labelled set will tell us how much.
+- **Settled.** Per-source lists and the docs version filter matter. bge-base, the
+  reranker, weighted fusion and routing by list don't move real questions significantly.
+- **Default for Phase 3.** BM25 per-source with the version filter is simplest and never
+  significantly worse. For an LLM reading the top 10 of each list, recall@10 matters more
+  than MRR: on `labelled` that's 0.72 (bm25) and 0.70 (hybrid).
+- **Open.** The human audit of the model labels; routing by query type.

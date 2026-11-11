@@ -18,7 +18,7 @@ reproducible.
    - Keep a fix whose release is newer than the user's version: it is the answer ("fixed in
      v0.10.1, upgrade").
    - Drop docs from other versions.
-3. **Answer evals** (`vllm-rag eval answers`), run on the hand-labelled set:
+3. **Answer evals** (`vllm-rag eval answers`), run on the labelled set:
 
    | metric | how | needs |
    |---|---|---|
@@ -38,7 +38,7 @@ reproducible.
    - context budget (1.5k vs 3k vs 6k tokens)
    - the docs-first vs interleaved source ordering
    - an LLM reranker, which revisits EXP-4 now that a strong model is in the loop
-   - query routing (EXP-5 follow-up), decided on hand-labelled data
+   - query routing (EXP-5 follow-up), decided on labelled real questions
 
 ## Decision needed from you: which LLM
 

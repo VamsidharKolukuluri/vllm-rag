@@ -111,18 +111,18 @@ def test_run_eval_end_to_end(tmp_path, monkeypatch):
     )
 
     write_jsonl(
-        cfg.eval_dir / "hand_labelled.jsonl",
+        cfg.eval_dir / "labelled.jsonl",
         [
             {
                 "id": "h1",
-                "set": "hand_labelled",
+                "set": "labelled",
                 "query": "serving LoRA adapters",
                 "gold": {"records": ["issue:9"], "paths": ["docs/features/lora.md"]},
                 "exclude": [],
             },
             {
                 "id": "h2",
-                "set": "hand_labelled",
+                "set": "labelled",
                 "query": "x",
                 "gold": {"records": [], "paths": []},
                 "exclude": [],
@@ -145,16 +145,20 @@ def test_run_eval_end_to_end(tmp_path, monkeypatch):
     v = [r for r in rows if r["item"] == "q1" and r["variant"] == "per_source+version"]
     assert all("docs:ea@31" not in r["top_records"] for r in v)
     assert all(r["metrics"]["recall@1"] == 1.0 and r["metrics"]["wrong_version@1"] == 0.0 for r in v)
-    hl = summary["sets"]["hand_labelled"]
+    # routed = the configured retriever per list: dense for docs lists, hybrid in `mixed`
+    by = {(r["item"], r["retriever"], r["variant"]): r["top_records"] for r in rows}
+    assert by[("q2", "routed", "per_source")] == by[("q2", "dense", "per_source")]
+    assert by[("q2", "routed", "mixed")] == by[("q2", "hybrid", "mixed")]
+    hl = summary["sets"]["labelled"]
     assert hl["n"] == 1 and hl["n_without_gold"] == 1  # unanswerable items aren't retrieval-scored
     assert hl["results"]["bm25|per_source"]["recall@1"]["mean"] == 1.0
-    # gold spans docs + an issue: per_source searches their union, so the issue can be returned
+    # per_source on `labelled` searches all three lists (never chosen from the gold) and takes the best rank
     h1 = [r for r in rows if r["item"] == "h1" and r["variant"] == "per_source"]
     assert all(set(r["top_records"]) <= {"docs:ea@30", "docs:ea@31", "docs:lora", "issue:9"} for r in h1)
     assert set(summary["sets"]) == {
         "docs_link",
         "engine_args_version",
-        "hand_labelled",
+        "labelled",
     }  # missing files skipped
     assert "| hybrid | per_source+version |" in (cfg.eval_dir / "results/t/summary.md").read_text()
 

@@ -10,7 +10,7 @@
    - the labeller can cite any source, in or out of the pool.
    The cost: recall is measured against what a human found, so sources that neither
    retriever surfaced and the labeller didn't know about are missing. Say so when reporting.
-2. `import_labels` validates the filled sheet and converts it into `hand_labelled.jsonl`,
+2. `import_labels` validates the filled sheet and converts it into `labelled.jsonl`,
    an eval set in the same item format as the derived sets. Blank rows aren't labelled yet
    and are skipped, so the set can be imported (and evaluated) while labelling is still
    partway through.
@@ -45,7 +45,10 @@ _RECORD_ID = re.compile(r"^(?P<kind>issue|discussion|release):\S+$")
 _GH_URL = re.compile(
     r"^https?://github\.com/vllm-project/vllm/(?P<kind>issues|discussions|pull|releases/tag)/(?P<ref>[^/#?\s]+)"
 )
-_VERSION_SPEC = re.compile(r"^(?:all|(?:>=|<=|>|<|==)?\d+\.\d+(?:\.\d+)?(?:rc\d+)?)$")
+# vLLM versions: 0.10.1, 0.9.0.1, 0.6.1.post1, 0.11.0rc2; "0.15.x" = any 0.15 patch release
+_VERSION_SPEC = re.compile(
+    r"^(?:all|(?:>=|<=|>|<|==)?\d+\.\d+(?:\.(?:\d+|x))?(?:\.\d+)?(?:rc\d+)?(?:\.post\d+)?)$"
+)
 _YES, _NO = {"y", "yes"}, {"n", "no"}
 
 
@@ -259,8 +262,8 @@ def import_labels(
         report["answerable" if answerable else "unanswerable"] += 1
         items.append(
             {
-                "id": f"hand_labelled:{row['id']}",
-                "set": "hand_labelled",
+                "id": f"labelled:{row['id']}",
+                "set": "labelled",
                 "query": f"{q['title']}\n\n{q.get('question') or ''}"[:max_query_chars],
                 "gold": {"paths": paths, "records": records},
                 "answerable": answerable,
@@ -273,8 +276,152 @@ def import_labels(
                     "url": row["url"],
                     "stratum": row["stratum"],
                     "notes": row["notes"].strip() or None,
+                    "labelled_by": row.get("labelled_by", "").strip() or "human",
                 },
             }
         )
     report["errors"] = len(errors)
     return sorted(items, key=lambda it: it["id"]), {"report": report, "errors": errors}
+
+
+# ----------------------------------------------------------------------- audit
+
+AUDIT_FIELDS = [
+    "id",
+    "url",
+    "title",
+    "question",
+    "accepted_answer",
+    "model_answerable",
+    "model_gold_sources",
+    "model_gold_answer",
+    "model_applies_to_versions",
+    "model_notes",
+    # to fill in by the reviewer:
+    "agree_answerable_y_n",
+    "agree_sources_y_partial_n",
+    "agree_answer_y_n",
+    "reviewer_comment",
+]
+AUDIT_INPUTS = ("agree_answerable_y_n", "agree_sources_y_partial_n", "agree_answer_y_n")
+_AGREE = {"y": 1.0, "yes": 1.0, "partial": 0.5, "p": 0.5, "n": 0.0, "no": 0.0}
+
+
+def build_audit_sheet(
+    rows: list[dict[str, str]],
+    questions: dict[str, dict],
+    titles: dict[str, str],
+    n: int,
+    seed: int,
+    labeller: str,
+) -> list[dict[str, str]]:
+    """A seeded random sample of rows labelled by `labeller`, for a human to agree/disagree with."""
+    import random
+
+    pool = sorted(
+        (r for r in rows if r.get("labelled_by") == labeller and has_labels(r)), key=lambda r: r["id"]
+    )
+    picked = sorted(random.Random(seed).sample(pool, min(n, len(pool))), key=lambda r: r["id"])
+    out = []
+    for r in picked:
+        q = questions.get(r["id"], {})
+        sources = [t.strip() for t in re.split(r"[;,\n]+", r["gold_sources"]) if t.strip()]
+        out.append(
+            {
+                "id": r["id"],
+                "url": r["url"],
+                "title": r["title"],
+                "question": (q.get("question") or r["question"])[:2000],
+                "accepted_answer": ((q.get("accepted_answer") or {}).get("body") or r["accepted_answer"])[
+                    :2000
+                ],
+                "model_answerable": r["answerable_y_n"],
+                "model_gold_sources": "\n".join(f"{s} | {titles.get(s, '?')}" for s in sources),
+                "model_gold_answer": r["gold_answer"],
+                "model_applies_to_versions": r["applies_to_versions"],
+                "model_notes": r["notes"],
+                **dict.fromkeys(AUDIT_INPUTS, ""),
+                "reviewer_comment": "",
+            }
+        )
+    return out
+
+
+def score_audit(rows: list[dict[str, str]], seed: int) -> dict[str, Any]:
+    """Agreement rate (mean of y=1 / partial=0.5 / n=0) with a bootstrap 95% CI, per audited aspect."""
+    from statistics import mean
+
+    from .metrics import bootstrap_ci
+
+    out: dict[str, Any] = {"rows": len(rows)}
+    for col in AUDIT_INPUTS:
+        vals = [_AGREE[v] for r in rows if (v := r.get(col, "").strip().lower()) in _AGREE]
+        if col == "agree_sources_y_partial_n":  # only meaningful where the model cited sources
+            vals = [
+                _AGREE[r[col].strip().lower()]
+                for r in rows
+                if r.get("model_gold_sources") and r.get(col, "").strip().lower() in _AGREE
+            ]
+        lo, hi = bootstrap_ci(vals, seed)
+        out[col.removeprefix("agree_").split("_")[0]] = (
+            {"n": len(vals), "agreement": round(mean(vals), 3), "ci95": [round(lo, 3), round(hi, 3)]}
+            if vals
+            else {"n": 0}
+        )
+    return out
+
+
+# ------------------------------------------------------- portable label files
+
+EXPORT_FIELDS = ["id", *LABEL_FIELDS, "labelled_by"]
+
+
+def _candidate_map(row: dict[str, str]) -> dict[str, str]:
+    return {
+        m.group("ref"): m.group("token")
+        for line in row.get("candidates", "").splitlines()
+        if (m := _CANDIDATE_LINE.match(line))
+    }
+
+
+def export_labels(rows: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Labels only (no question text), with `c<N>` refs resolved to real tokens, so the file
+    is portable across candidate lists and can be committed."""
+    out = []
+    for row in rows:
+        if not has_labels(row):
+            continue
+        cands = _candidate_map(row)
+        toks = [t.strip() for t in re.split(r"[;,\n]+", row["gold_sources"]) if t.strip()]
+        out.append(
+            {
+                **{k: row.get(k, "") for k in EXPORT_FIELDS},
+                "gold_sources": "; ".join(cands.get(t.lower(), t) for t in toks),
+            }
+        )
+    return sorted(out, key=lambda r: r["id"])
+
+
+def apply_labels(
+    rows: list[dict[str, str]], labels: list[dict[str, str]], labelled_by: str | None = None
+) -> dict[str, Any]:
+    """Merge label rows into the sheet by id. Rows that already carry different labels are
+    left alone and reported, never overwritten."""
+    by_id = {r["id"]: r for r in rows}
+    applied, unchanged, conflicts, unknown = 0, 0, [], []
+    for lab in labels:
+        row = by_id.get(lab["id"])
+        if row is None:
+            unknown.append(lab["id"])
+            continue
+        new = {k: str(lab.get(k) or "") for k in LABEL_FIELDS}
+        new["labelled_by"] = labelled_by or str(lab.get("labelled_by") or "")
+        if has_labels(row):
+            same = all(row.get(k, "").strip() == new[k].strip() for k in LABEL_FIELDS)
+            unchanged += same
+            if not same:
+                conflicts.append(lab["id"])
+            continue
+        row.update(new)
+        applied += 1
+    return {"applied": applied, "unchanged": unchanged, "conflicts": conflicts, "unknown_ids": unknown}

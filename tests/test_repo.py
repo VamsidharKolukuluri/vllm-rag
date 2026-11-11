@@ -62,3 +62,22 @@ def test_nightly_after_last_release_and_unknown_sha(repo):
     r, known, s = repo
     assert r.release_for_commit(s["E"], known) == ("0.2.0", "after")
     assert r.release_for_commit("deadbeefdeadbeef", known) == (None, "unknown")
+
+
+def test_branch_named_like_a_tag_does_not_hide_the_release(tmp_path):
+    # vLLM has branches v0.8.0..v0.8.5 next to the tags. `refname:short` printed those tags as
+    # "tags/v0.8.0", so they fell out of the index and their commits mapped to a later release.
+    #   A (v0.1.0) -- B (v0.2.0) -- C (v0.3.0);  branch "v0.2.0" points at C, not B
+    git(tmp_path, "init", "-q", "-b", "main")
+    shas = {}
+    for name, tag in (("A", "v0.1.0"), ("B", "v0.2.0"), ("C", "v0.3.0")):
+        git(tmp_path, "commit", "-q", "--allow-empty", "-m", name)
+        shas[name] = git(tmp_path, "rev-parse", "HEAD")
+        git(tmp_path, "tag", tag)
+    git(tmp_path, "branch", "v0.2.0", shas["C"])
+    r = VllmRepo(tmp_path / ".git", "unused")
+    assert "v0.2.0" in r.tags() and r.tags()["v0.2.0"][0] == shas["B"]
+    known = frozenset(r.known_releases(datetime(2100, 1, 1, tzinfo=UTC)))
+    assert known == {"0.1.0", "0.2.0", "0.3.0"}
+    assert r.release_for_commit(shas["B"], known) == ("0.2.0", "contained")
+    assert r.release_for_commit(shas["C"], known) == ("0.3.0", "contained")

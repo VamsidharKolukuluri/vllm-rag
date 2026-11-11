@@ -3,10 +3,10 @@
   "eval_cutoff_date": "2025-06-01T00:00:00Z",
   "files": {
     "discussions": {
-      "bytes": 499677,
+      "bytes": 499779,
       "path": "discussions.jsonl",
       "records": 92,
-      "sha256": "35225bd5243fbcd0468fce053507340a835caf7c827171f846550e643ea9a78b"
+      "sha256": "9afc6d897d28cc78fab7b143736f261d65a17868a45d362aecbb4d82c904f391"
     },
     "docs": {
       "bytes": 7681933,
@@ -15,16 +15,16 @@
       "sha256": "6bdd214b600d6a59d512c30e6e7f9088f51eadbb22b7b4b4668706b824b25abf"
     },
     "eval_candidates": {
-      "bytes": 21085170,
+      "bytes": 21088241,
       "path": "eval_candidates.jsonl",
       "records": 3915,
-      "sha256": "306bf76936922ce4fcfff57271789661ba2e6ca29e4ac57b4f54e4c1979e8e4e"
+      "sha256": "dc4e35d8060fac3d25c20985cca271ba43bd5ee41ab11208337ef98854cbd39a"
     },
     "issues": {
-      "bytes": 107736993,
+      "bytes": 107764945,
       "path": "issues.jsonl",
       "records": 9068,
-      "sha256": "8514331d38c692f159e83cb685fa7cbae7d78fe54deae92f3be8c56940f9ea41"
+      "sha256": "2f88243db0fc9ec065e0bf88d5643ca2d98876cd4422d225075745165ab3157c"
     },
     "release_notes": {
       "bytes": 1284855,
@@ -49,7 +49,7 @@
         "no_resolution": 397
       },
       "watermark": "2026-11-10T12:17:31Z",
-      "with_detected_version": 3
+      "with_detected_version": 4
     },
     "docs": {
       "dropped_stub": 0,
@@ -127,7 +127,7 @@
       "discussions": 0,
       "issues": 3915,
       "total": 3915,
-      "with_detected_version": 1642
+      "with_detected_version": 1667
     },
     "issues": {
       "answer_confidence": {
@@ -155,7 +155,7 @@
         "outside_snapshot": 15
       },
       "watermark": "2026-11-10T17:36:44Z",
-      "with_detected_version": 3171
+      "with_detected_version": 3440
     },
     "release_notes": {
       "after_snapshot": 0,

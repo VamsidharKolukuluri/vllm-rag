@@ -2,8 +2,9 @@
 
 For each (set, retriever, variant) present in both runs, the per-item metric difference
 (candidate - baseline) is bootstrapped over items. A change counts as significant when the
-95% CI excludes 0. Runs must share eval-set files; mismatched sets are refused rather than
-compared on different items.
+95% CI excludes 0. Runs must share eval items (id, query, gold, exclude, via `items_sha256`;
+the whole file for older runs); mismatched sets are refused rather than compared on
+different items.
 """
 
 from __future__ import annotations
@@ -23,8 +24,11 @@ def compare_runs(results_dir: Path, baseline: str, candidate: str, seed: int) ->
     sa = json.loads((results_dir / baseline / "summary.json").read_text())
     sb = json.loads((results_dir / candidate / "summary.json").read_text())
     for set_name in set(sa["sets"]) & set(sb["sets"]):
-        if sa["sets"][set_name]["file_sha256"] != sb["sets"][set_name]["file_sha256"]:
-            raise ValueError(f"{set_name}: runs used different eval-set files; not comparable")
+        a, b = sa["sets"][set_name], sb["sets"][set_name]
+        # scoring-relevant content when both runs recorded it, else the whole file
+        key = "items_sha256" if "items_sha256" in a and "items_sha256" in b else "file_sha256"
+        if a[key] != b[key]:
+            raise ValueError(f"{set_name}: runs used different eval items ({key}); not comparable")
 
     def by_key(run: str) -> dict[tuple, dict[str, dict]]:
         out: dict[tuple, dict[str, dict]] = defaultdict(dict)

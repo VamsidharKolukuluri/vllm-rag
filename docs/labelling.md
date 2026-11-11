@@ -1,27 +1,48 @@
-# Hand-labelling guide
+# Labelling guide
 
 `data/eval/label_sheet.csv` holds 250 real questions: GitHub issues and discussions created
 after the eval cutoff (2025-06-01), sampled across strata of topic × answer confidence ×
-"names a version". Once labelled, they become the held-out **test set**. Its job is to settle
-the decisions the synthetic sets can't (see `docs/experiments.md`, EXP-2 and EXP-5), and in
-Phase 3 to grade generated answers.
+"names a version". Once labelled, they become the **`labelled`** eval set: the held-out
+real-question test that settles the decisions the synthetic sets can't (see
+`docs/experiments.md`, EXP-2 and EXP-5). In Phase 3 it also grades generated answers.
 
-Budget: about 20–30 s per clear row and 1–2 min for hard ones, so roughly 1.5–2 hours in
-total. You can stop anywhere: blank rows are skipped on import, so a partial set already
-works.
+## Who labels: provenance and audit
+
+Each row records who filled it in `labelled_by`: a person's handle, or `claude` for model
+labels. The first pass was model-labelled. Five labelling agents worked from the corpus
+itself, not only the candidate pool, so a label isn't limited to what the retrievers find.
+Model labels are *silver* labels, and they're reported that way:
+
+- a reviewer checks a seeded random sample, and the agreement rate (with a 95% CI) is
+  published next to every result on this set;
+- results can be broken down by `labelled_by`;
+- a human label always wins: `apply-labels` never overwrites a row that already carries
+  different labels.
+
+```bash
+uv run vllm-rag eval audit-sample --n 30     # -> data/eval/audit_sheet.csv (seeded sample)
+# reviewer fills agree_answerable_y_n, agree_sources_y_partial_n, agree_answer_y_n (+ comment)
+uv run vllm-rag eval audit-score             # agreement + CI -> data/eval/audit_result.json
+```
 
 ## Workflow
 
 ```bash
-# 1. open data/eval/label_sheet.csv in a spreadsheet (keep it CSV, UTF-8)
-# 2. fill the five label columns for as many rows as you like
-uv run vllm-rag eval import-labels          # validates; writes data/eval/hand_labelled.jsonl
-uv run vllm-rag eval run --name v2_hand     # hand_labelled now appears in every run
+# label rows in data/eval/label_sheet.csv (spreadsheet, keep CSV UTF-8), or merge a label file:
+uv run vllm-rag eval apply-labels reference/labels.csv
+uv run vllm-rag eval import-labels           # validates; writes data/eval/labelled.jsonl
+uv run vllm-rag eval run --name v2_labelled  # the labelled set appears in every run
+uv run vllm-rag eval export-labels           # labels only -> reference/labels.csv (commit this)
 ```
 
-`import-labels` lists every row that doesn't parse, with the reason. Fix those rows and run
-it again. Re-running `eval build-sets` never overwrites a sheet that has labels; it writes
-`label_sheet.new.csv` instead.
+**Where labels live.** The sheet lives under gitignored `data/` and contains users' issue
+text. The committed artifact is `reference/labels.csv`: ids and labels only, with `c<N>`
+refs resolved to real source tokens. `scripts/reproduce.sh` merges it back into a
+freshly built sheet.
+
+`import-labels` lists every row that doesn't parse, with the reason. Blank rows are
+skipped, so a partial set works. Re-running `eval build-sets` never overwrites a sheet
+with labels or candidates; it writes `label_sheet.new.csv` instead.
 
 ## Columns
 

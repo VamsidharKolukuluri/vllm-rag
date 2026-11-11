@@ -1,39 +1,39 @@
 {
   "bm25": {
-    "chunks_sha256": "65a732081c2fc64bcf8f08b6485cea926cc6d7dcd941ad3c162e82daf9f9c482",
+    "chunks_sha256": "ca0864065d914e43dbd38f96e899d216db5a212e8f81334d766149d790d7e4f0",
     "tokenizer": "bm25s en-stopwords + snowball english"
   },
   "chunks": {
     "by_kind": {
       "qa": 9160,
       "section": 13480,
-      "thread": 59170
+      "thread": 59166
     },
     "by_source": {
       "discussion": 395,
       "docs": 8794,
-      "issue": 67935,
+      "issue": 67931,
       "release_notes": 4686
     },
-    "count": 81810,
-    "key": "0357249778caf88465e1d4d3d52a6b615a354f4d45f906d1f49d94a012e22c02",
+    "count": 81806,
+    "key": "8d967e93ea5d50f5ad6dd70bfa56f6b5f8ec1457ce9e788241b9c49a74173448",
     "max_tokens_observed": 480,
-    "sha256": "65a732081c2fc64bcf8f08b6485cea926cc6d7dcd941ad3c162e82daf9f9c482"
+    "sha256": "ca0864065d914e43dbd38f96e899d216db5a212e8f81334d766149d790d7e4f0"
   },
   "corpus_files_sha256": {
-    "discussions": "35225bd5243fbcd0468fce053507340a835caf7c827171f846550e643ea9a78b",
+    "discussions": "9afc6d897d28cc78fab7b143736f261d65a17868a45d362aecbb4d82c904f391",
     "docs": "6bdd214b600d6a59d512c30e6e7f9088f51eadbb22b7b4b4668706b824b25abf",
-    "issues": "8514331d38c692f159e83cb685fa7cbae7d78fe54deae92f3be8c56940f9ea41",
+    "issues": "2f88243db0fc9ec065e0bf88d5643ca2d98876cd4422d225075745165ab3157c",
     "release_notes": "cb16e96f2588dbab9d9251bd43c70638a5bd8a235c72c82dfc4b87a9a7bfd3f4"
   },
   "dense": {
     "device": "mps",
     "dim": 384,
-    "embeddings_sha256": "f03c678373ce94b879518d980233abe8c62caa45c2f6d39b6938fb3dfda873a2",
-    "key": "1cfbd2a3857364654edc51e7f9880914e16204dca69e28ba386693e250eb7b5a",
+    "embeddings_sha256": "66ff7296016184997f0e99da811f11e005c6f87e12258e13e3824657248070f1",
+    "key": "d86793b5f73a4e91b2ed4f2b22f515dcab0244415f389f5009fb4ed0c563cb1f",
     "model": "BAAI/bge-small-en-v1.5",
     "revision": "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a",
-    "seconds": 0
+    "seconds": 10
   },
-  "rag_config_sha256": "2964f0099438008f98b49666f196984521771391d2904e3101f89941b071a47d"
+  "rag_config_sha256": "5c3b1e1b36347fba87d711412f1c1474ae2228637e2a56cd50973c991ca159ca"
 }

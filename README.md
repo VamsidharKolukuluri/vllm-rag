@@ -6,7 +6,7 @@ manifest of hashes proves you got the same one.
 
 **Status:**
 - **Phase 1:** corpus ingestion. Done.
-- **Phase 2:** chunking, retrieval and retrieval evals. In progress; see
+- **Phase 2:** chunking, retrieval and retrieval evals. Done (human audit of labels pending); see
   [docs/experiments.md](docs/experiments.md) for every measured change.
 - **Phase 3:** the LLM answer layer. Next.
 
@@ -46,8 +46,8 @@ GITHUB_TOKEN=... scripts/reproduce.sh     # or OFFLINE=1 scripts/reproduce.sh wi
 
 It builds the corpus, then compares each file's record count and sha256 with
 `reference/corpus_manifest.json`. It then builds the index, derives the eval sets and runs
-every retriever. Finally, `vllm-rag eval verify` checks all 144 metric means against
-`reference/v2_summary.json`:
+every retriever. Finally, `vllm-rag eval verify` checks all 252 metric means against
+`reference/v3_summary.json`:
 - **Same hardware:** an exact match.
 - **Different backends (MPS / CUDA / CPU):** within ±0.01, since float differences can swap
   near-tied dense ranks.
@@ -291,25 +291,32 @@ uv run vllm-rag eval compare v0_baseline v2   # paired bootstrap deltas between 
 - Embeddings are cached by text hash and model revision, so a chunking experiment only
   re-embeds what changed.
 
-**Evals** (`evals/`). Three automatically labelled sets, each with its bias documented:
+**Evals** (`evals/`). Three sets derived automatically, each with its bias documented:
 - 179 real questions whose maintainer answer linked a docs page
 - 57 version-specific engine-arg questions
 - 150 release lookups
 
+Plus **`labelled`**: 250 stratified real questions asked after the eval cutoff (134
+answerable, 116 not). This is the held-out test set. The labels are committed in
+`reference/labels.csv` and record who made each one; the current labels are
+model-generated with a human audit pending. See [docs/labelling.md](docs/labelling.md).
+
 Metrics are record-level recall@k and MRR@10 with bootstrap 95% CIs, and comparisons between
-runs are *paired*. A question's own issue is always excluded from its results (leakage
-guard). `data/eval/label_sheet.csv` holds 250 stratified real questions for hand labelling;
-that set becomes the held-out test. See [docs/labelling.md](docs/labelling.md) for the guide.
+runs are *paired* and refused unless the eval items match. A question's own issue is always
+excluded from its results (leakage guard).
 
 ```bash
 uv run vllm-rag eval suggest-candidates   # pooled BM25 + dense + thread-linked candidate sources
-uv run vllm-rag eval import-labels        # validate the filled sheet -> data/eval/hand_labelled.jsonl
+uv run vllm-rag eval apply-labels         # merge reference/labels.csv into the sheet
+uv run vllm-rag eval import-labels        # validate -> data/eval/labelled.jsonl
+uv run vllm-rag eval audit-sample         # seeded sample of model labels for a human check
 ```
 
-**Results so far** (MRR@10, v0 → v2; details and CIs in [docs/experiments.md](docs/experiments.md))
+**Results so far** (MRR@10, v0 → v3; details and CIs in [docs/experiments.md](docs/experiments.md))
 
-| set | v0 hybrid, mixed | v2 best setup |
+| set | v0 hybrid, mixed | best setup now (v3) |
 |---|---|---|
+| labelled (250 real held-out questions; 134 answerable) | 0.196 | 0.491 (BM25, per-source + version filter) |
 | docs_link (real questions) | 0.018 | 0.248 (dense, per-source) |
 | engine_args_version | 0.342 | 0.775 (BM25, per-source + version filter) |
 | release_lookup | 0.235 | 0.992 (BM25, per-source) |
@@ -320,6 +327,14 @@ The biggest wins came from structure, not models:
 - chunking list-like release notes finer
 
 ## Known gaps
+- **`fixed_in` for patch-release cherry-picks.** `fixed_in` is the first release whose git
+  history contains the PR's merge commit. Patch releases (e.g. v0.15.1) ship *cherry-picked*
+  copies with different shas, so a fix can show the next minor release even though the
+  patch release notes list it. That affects 40 of 2,271 issue-linked PRs whose release
+  notes mention them. The fix would be to take the earliest release whose notes list the
+  PR.
+- **The `labelled` set is model-labelled** (silver labels; `labelled_by` per row). Its human
+  audit is pending; see [docs/labelling.md](docs/labelling.md).
 - **Other build-time generated docs content** (metrics tables, attention-backend priority
   tables) still needs vLLM imported to produce. These blocks appear as
   `_[Build-time generated content omitted: …]_` and are listed in

@@ -59,9 +59,14 @@ class VllmRepo:
 
     @cache  # noqa: B019 - one repo object per run
     def tags(self) -> dict[str, tuple[str, datetime]]:
-        """tag -> (peeled commit sha, commit date)."""
+        """tag -> (peeled commit sha, commit date).
+
+        Names come from `refname:lstrip=2`, not `refname:short`: when a branch shares a tag's
+        name (vLLM has branches v0.8.0..v0.8.5), `short` disambiguates to "tags/v0.8.0",
+        which silently dropped those releases from the index.
+        """
         fmt = (
-            "%(refname:short)%09"
+            "%(refname:lstrip=2)%09"
             "%(if)%(*objectname)%(then)%(*objectname)%(else)%(objectname)%(end)%09"
             "%(if)%(*committerdate)%(then)%(*committerdate:iso-strict)%(else)%(committerdate:iso-strict)%(end)"
         )
@@ -80,19 +85,19 @@ class VllmRepo:
         return self.tags()[tag][1]
 
     def ls_tree(self, tag: str) -> set[str]:
-        return set(str(self._git("ls-tree", "-r", "--name-only", tag)).splitlines())
+        return set(str(self._git("ls-tree", "-r", "--name-only", _tag_ref(tag))).splitlines())
 
     def export(self, tag: str, paths: list[str], dest: Path) -> None:
         """Extract `paths` (files or directories) at `tag` into `dest`."""
         if not paths:
             return
-        data = self._git("archive", "--format=tar", tag, "--", *paths, binary=True)
+        data = self._git("archive", "--format=tar", _tag_ref(tag), "--", *paths, binary=True)
         dest.mkdir(parents=True, exist_ok=True)
         with tarfile.open(fileobj=io.BytesIO(data)) as tar:
             tar.extractall(dest, filter="data")
 
     def read_file(self, tag: str, path: str) -> str | None:
-        out = self._git("show", f"{tag}:{path}", check=False)
+        out = self._git("show", f"{_tag_ref(tag)}:{path}", check=False)
         return out or None
 
     @cache  # noqa: B019
@@ -108,7 +113,7 @@ class VllmRepo:
         )
         index: dict[str, str] = {}
         for i, tag in enumerate(tags):
-            spec = "\n".join([tag, *(f"^{t}" for t in tags[:i])]) + "\n"
+            spec = "\n".join([_tag_ref(tag), *(f"^{_tag_ref(t)}" for t in tags[:i])]) + "\n"
             proc = subprocess.run(
                 ["git", "--git-dir", str(self.path), "rev-list", "--stdin"],
                 input=spec.encode(),
@@ -136,9 +141,18 @@ class VllmRepo:
             return version, "contained"
         merged = [
             normalize_tag(t)
-            for t in str(self._git("tag", "--merged", full, check=False)).split()
+            for t in str(
+                self._git(
+                    "for-each-ref", "--format=%(refname:lstrip=2)", "--merged", full, "refs/tags", check=False
+                )
+            ).split()
             if is_final_release(t) and normalize_tag(t) in known
         ]
         if merged:
             return max(merged, key=version_key), "after"
         return None, "unknown"
+
+
+def _tag_ref(tag: str) -> str:
+    """Fully qualified, so a branch with the same name can never shadow the tag."""
+    return tag if tag.startswith("refs/") else f"refs/tags/{tag}"

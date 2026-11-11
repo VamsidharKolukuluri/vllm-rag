@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One command from a fresh clone to verified numbers:
-#   corpus -> index -> eval sets -> eval run -> check against reference/v2_summary.json
+#   corpus -> index -> eval sets -> eval run -> check against reference/v3_summary.json
 #
 #   GITHUB_TOKEN=... scripts/reproduce.sh          # full build (~1h API paging + ~15 min embedding)
 #   OFFLINE=1 scripts/reproduce.sh                 # rebuild from an existing data/cache, no network
@@ -31,5 +31,9 @@ PY
 
 uv run vllm-rag index build
 uv run vllm-rag eval build-sets
+if [[ -f reference/labels.csv ]]; then  # committed labels -> data/eval/labelled.jsonl
+  uv run vllm-rag eval apply-labels reference/labels.csv
+  uv run vllm-rag eval import-labels
+fi
 uv run vllm-rag eval run --name repro > /dev/null
 uv run vllm-rag eval verify repro
