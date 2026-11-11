@@ -264,11 +264,14 @@ def eval_build_sets(
 def eval_run(
     name: Annotated[str, typer.Option(help="Results go to data/eval/results/<name>/")] = "baseline",
     config: RagConfigOpt = Path("config/rag.yaml"),
+    split: Annotated[str, typer.Option(help="all | dev | test (deterministic 50/50 by item id)")] = "all",
 ) -> None:
     """Run BM25, dense and hybrid retrieval over every eval set."""
     from .evals.runner import render_summary, run_eval
 
-    summary = run_eval(_rag(config), name)
+    if split not in ("all", "dev", "test"):
+        raise typer.BadParameter("split must be all, dev or test")
+    summary = run_eval(_rag(config), name, split=split)
     typer.echo(render_summary(summary, name))
 
 

@@ -100,9 +100,28 @@ Single-line synthetic queries are unaffected by construction (Δ exactly 0).
 **Adopted** (`clean`). `title` was rejected: no significant gain, and it throws away the error
 text users paste.
 
-## EXP-2: larger embedding model (`bge_base`)
+## EXP-2: larger embedding model, not adopted as default (`bge_base`)
 
-_Running at time of writing; results to be added._
+**Hypothesis.** Dense recall is limited by model capacity (`bge-small`, 33M parameters).
+
+**Change.** `bge-base-en-v1.5` (110M, pinned). It uses the same WordPiece tokenizer, so the
+chunks are identical and only the embedder changes.
+
+| paired Δ MRR@10 vs v2 | dense | hybrid |
+|---|---|---|
+| docs_link, per_source | +0.021 [−0.03, +0.07] | **+0.053** [+0.02, +0.09] |
+| engine_args_version, per_source | +0.044 [−0.03, +0.13] | +0.024 [−0.04, +0.09] |
+| release_lookup, per_source | −0.031 [−0.09, +0.02] | −0.009 [−0.06, +0.04] |
+
+**Cost:** 14,711 s to embed 81,810 chunks on an M3 Pro (MPS), versus 740 s for bge-small:
+about 20× slower in practice (3× from parameters, the rest from MPS throughput on long
+sequences), and a 2× larger index.
+
+**Not adopted as the default.** There's a significant gain on real questions for hybrid only
+(dense alone isn't significant), and nothing elsewhere. A four-hour build on a laptop breaks
+the "clone, run one command, reproduce" goal for a modest, single-retriever gain. It stays a
+ready-to-run option (`config/experiments/bge_base.yaml`) for CUDA machines, and it should be
+re-tested against the hand-labelled real set.
 
 ## EXP-4: cross-encoder reranking, rejected (`rerank`)
 
@@ -125,6 +144,34 @@ questions it's significantly worse: given "default of `--X` in vLLM 0.29.0", it 
 pages that *mention* the flag over the terse engine-args entry that *states* the default. Not
 worth a 278M model and ~10 extra minutes per eval run. Worth revisiting with an LLM-based
 reranker in Phase 3, or with in-domain fine-tuning.
+
+## EXP-5: weighted fusion, tuned on dev and tested on test; not adopted (`fusion_*`)
+
+**Hypothesis.** Equal-weight RRF lets the weaker retriever drag hybrid below its best
+component. A tuned weight should fix that.
+
+**Method.** This is the first *tuned* change, so the sets get a deterministic 50/50 dev/test
+split (by hash of item id, `--split dev|test`). On dev, sweep the dense weight over
+{0.25, 0.5, 1, 2, 4} with BM25 fixed at 1. The objective, fixed in advance, is hybrid MRR@10
+in the deployed variant (`per_source+version`), macro-averaged over the three sets.
+
+| dense weight (dev) | 0.25 | 0.5 | 1 | 2 | 4 |
+|---|---|---|---|---|---|
+| macro MRR@10 | **0.639** | 0.629 | 0.585 | 0.534 | 0.505 |
+| docs_link | 0.239 | 0.256 | 0.228 | 0.223 | 0.224 |
+
+Held-out **test**, weight 0.25 vs 1, paired:
+- macro Δ **+0.071** [+0.04, +0.11]
+- release_lookup **+0.138** [+0.09, +0.19]
+- engine_args_version **+0.106** [+0.04, +0.18]
+- docs_link −0.030 [−0.07, +0.01]
+
+**Not adopted, despite the significant macro gain.** The gain comes entirely from the two
+synthetic sets, which are lexical by construction (templated questions that name the exact
+flag or PR title). On real user questions the change trends *negative*. Adopting it would
+optimize toward my own templates. Deferred until the hand-labelled real-question set can
+arbitrate. The principled follow-up is query-type routing (short keyword lookups →
+BM25-heavy; long natural-language questions → equal weights), validated on real questions.
 
 ---
 

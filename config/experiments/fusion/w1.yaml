@@ -1,0 +1,4 @@
+# EXP-5 sweep point (dev split only): RRF weights [bm25, dense] = [1, 1]
+base: ../../rag.yaml
+retrieval:
+  fusion_weights: [1.0, 1]

@@ -42,7 +42,17 @@ HEADLINE = ("recall@1", "recall@5", "recall@10", "mrr@10", "wrong_version@1")
 DELTA_METRICS = ("recall@5", "mrr@10")
 
 
-def run_eval(cfg: RagConfig, name: str, retrievers=RETRIEVERS, variants=VARIANTS) -> dict[str, Any]:
+def in_split(item_id: str, split: str) -> bool:
+    """Deterministic 50/50 dev/test split by hash of the item id (stable as sets grow)."""
+    if split == "all":
+        return True
+    is_dev = int(hashlib.sha256(item_id.encode()).hexdigest(), 16) % 2 == 0
+    return is_dev if split == "dev" else not is_dev
+
+
+def run_eval(
+    cfg: RagConfig, name: str, retrievers=RETRIEVERS, variants=VARIANTS, split: str = "all"
+) -> dict[str, Any]:
     store = ChunkStore.load(cfg.index_dir / "chunks.jsonl")
     bm25 = BM25Index.load(cfg.index_dir / "bm25", store)
     dense = DenseIndex.load(cfg.index_dir / "dense", store, cfg.embedding)
@@ -55,10 +65,10 @@ def run_eval(cfg: RagConfig, name: str, retrievers=RETRIEVERS, variants=VARIANTS
 
     out_dir = cfg.eval_dir / "results" / name
     rows: list[dict[str, Any]] = []
-    summary: dict[str, Any] = {"sets": {}}
+    summary: dict[str, Any] = {"sets": {}, "split": split}
     for set_name in SETS:
         path = cfg.eval_dir / f"{set_name}.jsonl"
-        items = read_jsonl(path)
+        items = [it for it in read_jsonl(path) if in_split(it["id"], split)]
         if not items:
             continue
         queries = [preprocess_query(it["query"], cfg.retrieval.query_mode) for it in items]
@@ -81,7 +91,11 @@ def run_eval(cfg: RagConfig, name: str, retrievers=RETRIEVERS, variants=VARIANTS
                 mask = masks[variant]
                 lex = bm25.search(query, depth, exclude, depth, mask)
                 sem = dense.search_vector(qvec, depth, exclude, depth, mask)
-                ranked = {"bm25": lex, "dense": sem, "hybrid": rrf([lex, sem], depth, cfg.retrieval.rrf_k)}
+                ranked = {
+                    "bm25": lex,
+                    "dense": sem,
+                    "hybrid": rrf([lex, sem], depth, cfg.retrieval.rrf_k, cfg.retrieval.fusion_weights),
+                }
                 if reranker:
                     ranked["hybrid+rerank"] = reranker.rerank(query, ranked["hybrid"], store)
                 for r in retrievers:

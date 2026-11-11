@@ -38,6 +38,8 @@ class RetrievalConfig(BaseModel):
     k: int = 10
     candidates: int = 100
     rrf_k: int = 60
+    # RRF weights for [bm25, dense]; equal by default
+    fusion_weights: list[float] = [1.0, 1.0]
     # raw | title | clean (see rag/query.py). Applied to the query text before retrieval.
     query_mode: str = "raw"
     rerank: RerankConfig | None = None

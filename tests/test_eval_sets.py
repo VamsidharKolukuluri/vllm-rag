@@ -162,3 +162,16 @@ def test_rrf_and_bootstrap():
     assert lo < 0.5 < hi
     agg = aggregate([{"recall@1": 1.0}, {"recall@1": 0.0}], 0)
     assert agg["n"] == 2 and agg["recall@1"]["mean"] == 0.5
+
+
+def test_weighted_rrf_and_split():
+    from vllm_rag.evals.runner import in_split
+
+    a, b = [(1, 9.0), (2, 8.0)], [(2, 0.9), (1, 0.8)]
+    assert [i for i, _ in rrf([a, b], 10, 60)] == [1, 2]  # tie on score -> lower index
+    assert [i for i, _ in rrf([a, b], 10, 60, [1.0, 3.0])] == [2, 1]  # dense weighted up
+    ids = [f"docs_link:issue:{i}" for i in range(400)]
+    dev = [i for i in ids if in_split(i, "dev")]
+    test = [i for i in ids if in_split(i, "test")]
+    assert set(dev).isdisjoint(test) and len(dev) + len(test) == 400 and 150 < len(dev) < 250
+    assert all(in_split(i, "all") for i in ids)

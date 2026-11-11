@@ -271,10 +271,11 @@ class EmbeddingCache:
 # ------------------------------------------------------------------------- hybrid
 
 
-def rrf(rankings: list[list[Hit]], k: int, rrf_k: int = 60) -> list[Hit]:
-    """Reciprocal rank fusion: score = sum 1 / (rrf_k + rank). Ties break by chunk index."""
+def rrf(rankings: list[list[Hit]], k: int, rrf_k: int = 60, weights: list[float] | None = None) -> list[Hit]:
+    """(Weighted) reciprocal rank fusion: score = sum w_i / (rrf_k + rank_i). Ties break by chunk index."""
+    weights = weights or [1.0] * len(rankings)
     scores: dict[int, float] = {}
-    for ranking in rankings:
+    for ranking, w in zip(rankings, weights, strict=True):
         for rank, (idx, _) in enumerate(ranking, start=1):
-            scores[idx] = scores.get(idx, 0.0) + 1.0 / (rrf_k + rank)
+            scores[idx] = scores.get(idx, 0.0) + w / (rrf_k + rank)
     return sorted(scores.items(), key=lambda kv: (-kv[1], kv[0]))[:k]
