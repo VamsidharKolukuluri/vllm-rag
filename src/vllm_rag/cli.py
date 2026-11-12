@@ -553,6 +553,64 @@ def eval_compare_answers(
     typer.echo(md)
 
 
+@eval_app.command("judge")
+def eval_judge(
+    name: Annotated[str, typer.Argument(help="Answer run to judge (data/eval/answers/<name>/)")],
+    config: RagConfigOpt = Path("config/rag.yaml"),
+    offline_llm: OfflineLLMOpt = False,
+) -> None:
+    """Grade a run's answers against the gold answers with the LLM judge (adds judge_score)."""
+    from .evals.judge import run_judge
+    from .llm import make_llm
+
+    cfg = _rag(config)
+    llm = make_llm(cfg.judge.llm, cfg.answer.cache_dir, offline_llm)
+    summary = run_judge(cfg, llm, name)
+    typer.echo(json.dumps({"judge": summary["judge"], "judge_score": summary["results"].get("judge_score")}))
+    typer.echo(f"[llm-cache] {json.dumps(llm.stats)}")
+
+
+@eval_app.command("judge-sheet")
+def eval_judge_sheet(
+    name: Annotated[str, typer.Argument(help="Answer run to sample from")],
+    n: Annotated[int, typer.Option(help="Rows to grade")] = 30,
+    config: RagConfigOpt = Path("config/rag.yaml"),
+) -> None:
+    """Write answers/<name>/judge_sheet.csv: a seeded, blind sample of answers for a human to grade."""
+    from .evals.judge import SHEET_FIELDS, build_judge_sheet, write_csv
+    from .ingest.schema import read_jsonl
+
+    cfg = _rag(config)
+    run_dir = cfg.eval_dir / "answers" / name
+    path = run_dir / "judge_sheet.csv"
+    if path.exists():
+        raise typer.BadParameter(f"{path} exists; it may hold grades. Move it away first.")
+    items = {it["id"]: it for it in read_jsonl(cfg.eval_dir / "labelled.jsonl")}
+    rows = build_judge_sheet(items, read_jsonl(run_dir / "per_item.jsonl"), n, cfg.seed)
+    write_csv(path, rows, SHEET_FIELDS)
+    typer.echo(f"wrote {len(rows)} rows to {path}; fill human_verdict with correct / partial / incorrect")
+
+
+@eval_app.command("judge-agreement")
+def eval_judge_agreement(
+    name: Annotated[str, typer.Argument(help="Judged answer run whose sheet was graded")],
+    sheet: Annotated[
+        Path | None, typer.Option(help="Graded sheet (default: the run's judge_sheet.csv)")
+    ] = None,
+    config: RagConfigOpt = Path("config/rag.yaml"),
+) -> None:
+    """Human vs judge agreement (Cohen's kappa); the judge is trusted only above the preset bar."""
+    from .evals.judge import judge_agreement, read_csv
+    from .ingest.schema import read_jsonl
+
+    cfg = _rag(config)
+    run_dir = cfg.eval_dir / "answers" / name
+    verdicts = {j["id"]: j["verdict"] for j in read_jsonl(run_dir / "judge.jsonl")}
+    result = judge_agreement(read_csv(sheet or run_dir / "judge_sheet.csv"), verdicts, cfg.seed)
+    (run_dir / "judge_agreement.json").write_text(json.dumps(result, indent=2) + "\n")
+    typer.echo(json.dumps(result, indent=2))
+
+
 @eval_app.command("export-llm-cache")
 def eval_export_llm_cache(
     runs: Annotated[list[str], typer.Argument(help="Answer runs whose responses to export")],
@@ -575,6 +633,9 @@ def eval_export_llm_cache(
                 f"{run}: {len(missing)} rows have no cache_key; re-run it with --offline-llm"
             )
         keys |= {r["llm"]["cache_key"] for r in rows}
+        judge = cfg.eval_dir / "answers" / run / "judge.jsonl"
+        if judge.exists():  # judge verdicts replay offline too
+            keys |= {j["llm"]["cache_key"] for j in read_jsonl(judge) if j.get("llm")}
     n = export_responses(cfg.answer.cache_dir, out, keys)
     typer.echo(json.dumps({"runs": runs, "responses": n, "keys": len(keys), "out": str(out)}))
     if n != len(keys):

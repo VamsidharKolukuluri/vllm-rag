@@ -514,3 +514,33 @@ abstains, not *whether it can tell* answerable from unanswerable.
   gains (ANS-3, ANS-4) didn't turn into more gold citations here.
 - **Correctness against the gold answers is still unmeasured.** That needs the LLM judge
   in `docs/phase3_plan.md`, calibrated on a human-graded sample first.
+
+## Answer correctness: the LLM judge (rules fixed before any judge output)
+
+The deterministic metrics say whether an answer abstained, cited and named versions, not
+whether it was right. The judge (`src/vllm_rag/evals/judge.py`) compares each answer with
+the gold answer (the maintainers' resolution) on a three-point scale.
+
+**Fixed in advance (2026-11-12, before any judge call):**
+- **Model:** `claude-sonnet-5-5`, effort low. This is a different model from the Claude
+  answer config (`claude-opus-5-5`), which limits self-preference. Every verdict is cached
+  and exported like the answers.
+- **Scope:** answerable items only. An abstention on one scores 0 with no judge call.
+  Unanswerable items get no score; the abstention metrics cover them.
+- **Scale:** correct = 1, partial = 0.5, incorrect = 0 (`judge_score`). The rubric is the
+  judge's system prompt, unchanged after this point.
+- **Inputs:** question, gold answer and answer, but not the sources. Grounding is measured
+  by the citation metrics.
+- **Calibration:** a human grades a seeded, blind sample of 30 answers from `ans_dedupe`
+  (`eval judge-sheet`, no judge output shown). Judge scores are reported only if Cohen's
+  κ with the human grades is at least **0.6** (`eval judge-agreement`). Below that, the
+  metric is dropped, not tuned on the same sample.
+- **Also checked:** a 30-row human audit of the model-made labels (`eval audit-sample`).
+  The judge grades against those labels, so label quality bounds it.
+
+```bash
+uv run vllm-rag eval judge ans_dedupe            # needs ANTHROPIC_API_KEY; adds judge_score
+uv run vllm-rag eval judge-agreement ans_dedupe  # after the sheet is graded
+```
+
+Status: code and both grading sheets are ready; the judge hasn't been run (no API key yet).

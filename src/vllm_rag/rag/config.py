@@ -78,6 +78,13 @@ class AnswerConfig(BaseModel):
     cache_dir: Path = Path("data/llm_cache")
 
 
+class JudgeConfig(BaseModel):
+    # a different model from the Claude answer config (claude-opus-5-5), to limit self-preference
+    llm: LLMConfig = LLMConfig(
+        backend="claude", model="claude-sonnet-5-5", revision=None, effort="low", max_tokens=4000
+    )
+
+
 class RagConfig(BaseModel):
     corpus_dir: Path
     index_dir: Path
@@ -89,6 +96,7 @@ class RagConfig(BaseModel):
     retrieval: RetrievalConfig
     evals: EvalsConfig
     answer: AnswerConfig = AnswerConfig()
+    judge: JudgeConfig = JudgeConfig()
     config_sha256: str = ""
 
 

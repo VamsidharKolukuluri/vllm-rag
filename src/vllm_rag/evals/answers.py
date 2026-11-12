@@ -14,7 +14,8 @@ Per item (all 250 labelled rows, answerable and not; the question's own thread i
 
 Metrics that don't apply to an item are None and left out of that metric's mean, so paired
 comparisons run over the items where both runs have a value. Correctness against the gold
-answer needs an LLM judge, calibrated against human judgments first (docs/phase3_plan.md).
+answer is the LLM judge's `judge_score` (evals/judge.py), added by `eval judge` and reported only
+once its agreement with human grades clears the bar set there.
 """
 
 from __future__ import annotations
@@ -51,6 +52,7 @@ METRICS = (
     "cited_gold_given_context",
     "version_hit",
     "unsupported_version",
+    "judge_score",  # filled in by `eval judge` (evals/judge.py)
 )
 
 
@@ -95,7 +97,7 @@ def score_answer(item: dict[str, Any], ans: dict[str, Any]) -> dict[str, float |
 def summarize(rows: list[dict[str, Any]], seed: int) -> dict[str, Any]:
     out: dict[str, Any] = {"n": len(rows)}
     for m in METRICS:
-        vals = [r["metrics"][m] for r in rows if r["metrics"][m] is not None]
+        vals = [r["metrics"][m] for r in rows if r["metrics"].get(m) is not None]
         if vals:
             lo, hi = bootstrap_ci(vals, seed)
             out[m] = {"mean": round(mean(vals), 4), "ci95": [round(lo, 4), round(hi, 4)], "n": len(vals)}
@@ -174,6 +176,7 @@ LABELS = {
     "cited_gold_given_context": "cited a gold source, when gold in context",
     "version_hit": "names the gold version, when gold names one",
     "unsupported_version": "names an unsupported version, on answered (lower is better)",
+    "judge_score": "LLM judge: correct vs gold (1 / partial 0.5 / 0), on answerable",
 }
 
 
