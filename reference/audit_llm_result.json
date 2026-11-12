@@ -1,0 +1,42 @@
+{
+ "auditor": {
+  "backend": "claude",
+  "model": "claude-sonnet-5-5",
+  "effort": "medium"
+ },
+ "kind": "model audit (not human)",
+ "unparsed": 0,
+ "rows": 30,
+ "answerable": {
+  "n": 30,
+  "agreement": 0.933,
+  "ci95": [
+   0.833,
+   1.0
+  ]
+ },
+ "sources": {
+  "n": 14,
+  "agreement": 0.893,
+  "ci95": [
+   0.714,
+   1.0
+  ]
+ },
+ "answer": {
+  "n": 30,
+  "agreement": 0.767,
+  "ci95": [
+   0.6,
+   0.9
+  ]
+ },
+ "answer_on_answerable": {
+  "n": 14,
+  "agreement": 0.929,
+  "ci95": [
+   0.786,
+   1.0
+  ]
+ }
+}

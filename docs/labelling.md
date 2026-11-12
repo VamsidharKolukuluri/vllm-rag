@@ -25,6 +25,43 @@ uv run vllm-rag eval audit-sample --n 30     # -> data/eval/audit_sheet.csv (see
 uv run vllm-rag eval audit-score             # agreement + CI -> data/eval/audit_result.json
 ```
 
+### Label audit: model audit done, human audit not done
+
+The human audit (above) needs a reviewer who knows vLLM; it hasn't been done. In its place
+there is a **model audit** (`eval audit-llm`, `src/vllm_rag/evals/audit_llm.py`).
+`claude-sonnet-5-5`, effort medium, checks the same seeded 30-row sample, using this guide
+as its rubric. The labels came from Claude labelling agents, so the two can share blind
+spots. Read the result as a consistency check, not a human audit.
+
+| aspect | agreement [95% CI] | n |
+|---|---|---|
+| answerable call | 0.93 [0.83, 1.00] | 30 |
+| cited sources contain the answer (rows labelled answerable) | 0.89 [0.71, 1.00] | 14 |
+| gold answer is faithful (rows labelled answerable; the only ones scored) | 0.93 [0.79, 1.00] | 14 |
+| gold answer is faithful (all rows, incl. unscored notes on unanswerable rows) | 0.77 [0.60, 0.90] | 30 |
+
+**The first run of the auditor was discarded, with its outputs kept** (`data/eval/audit_llm_v1.*`).
+It showed 0.60 / 0.54 agreement, but its comments proved two instrument bugs, not label errors:
+- **The prompt asked "ANSWERABLE: y/n"**, and the model often wrote its own answerability
+  call instead of whether it agreed (e.g. "Agree that the issue is not answerable", recorded
+  as "n").
+- **The auditor didn't see the issue's fixed-in release and closing PRs**, which the
+  labellers used. So it called PR-based gold answers "unsupported".
+
+The fields were renamed to `AGREE_*` and the resolution metadata was added. Nothing else
+changed. The 0.93 rates are from that second run.
+
+**Labels flagged for a human decision (not changed):**
+- `issue:24620`: labelled answerable, but it's a multi-step refactor tracker. The cited PR
+  is only its first step.
+- `issue:63811`: labelled unanswerable ("not released"), but its fix PR #63827 shipped in
+  0.33.0, so the release notes may document it.
+- `issue:21099`: labelled unanswerable. The auditor thinks the engine-args docs cover
+  `max_model_len`.
+
+Several unanswerable rows carry gold-answer notes the auditor found unsupported. They aren't
+used in any metric (the judge scores answerable items only).
+
 ## Workflow
 
 ```bash

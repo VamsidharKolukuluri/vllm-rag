@@ -83,6 +83,10 @@ class JudgeConfig(BaseModel):
     llm: LLMConfig = LLMConfig(
         backend="claude", model="claude-sonnet-5-5", revision=None, effort="low", max_tokens=4000
     )
+    # model audit of the labels (eval audit-llm); the labels came from Claude labelling agents
+    audit_llm: LLMConfig = LLMConfig(
+        backend="claude", model="claude-sonnet-5-5", revision=None, effort="medium", max_tokens=6000
+    )
 
 
 class RagConfig(BaseModel):

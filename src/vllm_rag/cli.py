@@ -636,6 +636,9 @@ def eval_export_llm_cache(
         judge = cfg.eval_dir / "answers" / run / "judge.jsonl"
         if judge.exists():  # judge verdicts replay offline too
             keys |= {j["llm"]["cache_key"] for j in read_jsonl(judge) if j.get("llm")}
+    audit = cfg.eval_dir / "audit_llm.jsonl"
+    if audit.exists():  # and the model audit of the labels
+        keys |= {a["llm"]["cache_key"] for a in read_jsonl(audit)}
     n = export_responses(cfg.answer.cache_dir, out, keys)
     typer.echo(json.dumps({"runs": runs, "responses": n, "keys": len(keys), "out": str(out)}))
     if n != len(keys):
@@ -653,6 +656,21 @@ def eval_import_llm_cache(
     from .llm.base import import_responses
 
     typer.echo(json.dumps(import_responses(src, _rag(config).answer.cache_dir)))
+
+
+@eval_app.command("audit-llm")
+def eval_audit_llm(
+    config: RagConfigOpt = Path("config/rag.yaml"),
+    offline_llm: OfflineLLMOpt = False,
+) -> None:
+    """Model audit of the audit sample (not a human audit): writes audit_llm.csv and its score."""
+    from .evals.audit_llm import run_audit_llm
+    from .llm import make_llm
+
+    cfg = _rag(config)
+    llm = make_llm(cfg.judge.audit_llm, cfg.answer.cache_dir, offline_llm)
+    typer.echo(json.dumps(run_audit_llm(cfg, llm), indent=1))
+    typer.echo(f"[llm-cache] {json.dumps(llm.stats)}")
 
 
 @eval_app.command("verify-answers")

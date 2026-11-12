@@ -604,6 +604,15 @@ uv run vllm-rag eval judge-agreement ans_dedupe  # after the sheet is graded
   human-validated.** The κ ≥ 0.6 bar was not tested.
 - **The label audit was not done.** It needs domain knowledge to check sources.
 
-Status: the judge has run on all six answer runs (ANS-1 to ANS-6); every verdict replays
-offline from `reference/llm_responses.jsonl.gz`. Review of the 26 pre-filled verdicts is
-pending.
+**Result of the review (2026-11-12):**
+- **Blind rows (4):** the grader and the judge agreed exactly on 1 of 4. The other 3 were
+  partial-vs-incorrect near misses. Two went the judge's way as the harsher grade and one
+  the other way. n = 4 is an anecdote, not a measurement.
+- **Reviewed rows (26):** the grader changed none of the judge's pre-filled verdicts. That
+  is weak evidence of no gross errors, from a non-expert who saw the judge's answer first.
+- **`eval judge-agreement` prints κ = 0.83 over all 30.** That number is inflated by
+  anchoring on the 26 reviewed rows and is **not** reported as validation.
+
+Status: the judge has run on all six answer runs (ANS-1 to ANS-6). Every verdict replays
+offline from `reference/llm_responses.jsonl.gz`. `judge_score` stays labelled LLM-judged
+and not human-validated.

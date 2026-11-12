@@ -394,16 +394,19 @@ What this says so far:
   context for only 52% of answerable questions, so better retrieval is the next lever.
 - **The judge score is not human-validated.** It comes from `claude-sonnet-5-5`, a different
   model from the Opus answerer. The planned blind check against human grades was replaced
-  by a non-expert review of the judge's verdicts on 30 answers, and that review is still in
-  progress. Read it as an LLM-judged score; the deviation is recorded in
+  by a non-expert review of the judge's verdicts on 30 answers. The reviewer changed none of
+  26 pre-filled verdicts; on 4 blind grades they matched the judge on 1, and the other 3 were
+  partial-vs-incorrect near misses. Read it as an LLM-judged score; the deviation is recorded in
   [docs/experiments.md](docs/experiments.md#answer-correctness-the-llm-judge-rules-fixed-before-any-judge-output).
 
 ## Known gaps
 - **`fixed_in` misses one kind of cherry-pick.** Patch-release cherry-picks are matched by
   the PR number in the commit subject (v4). The one known miss is #38083 in v0.18.1, which
   was folded into commits with no PR number.
-- **The `labelled` set is model-labelled** (silver labels; `labelled_by` per row). Its human
-  audit is pending; see [docs/labelling.md](docs/labelling.md).
+- **The `labelled` set is model-labelled** (silver labels; `labelled_by` per row). A model
+  audit by a second Claude model agrees with 93% of answerable calls and 93% of the gold
+  answers that are scored, and flags 3 labels for review. The human audit is still pending;
+  see [docs/labelling.md](docs/labelling.md#label-audit-model-audit-done-human-audit-not-done).
 - **Other build-time generated docs content** (metrics tables, attention-backend priority
   tables) still needs vLLM imported to produce. These blocks appear as
   `_[Build-time generated content omitted: …]_` and are listed in

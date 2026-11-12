@@ -51,3 +51,10 @@ for run in ans_base:experiments/answer_base ans_naive:experiments/answer_naive a
   uv run vllm-rag eval judge "repro_$name" --offline-llm > /dev/null   # judge verdicts replay too
   uv run vllm-rag eval verify-answers "repro_$name" --reference "reference/answers/${name}_summary.json"
 done
+
+# Model audit of the labels (a second model checks a seeded sample; not the human audit):
+# rebuild the sample, replay the auditor's responses, and compare the agreement rates.
+[ -f data/eval/audit_sheet.csv ] || uv run vllm-rag eval audit-sample --n 30 > /dev/null
+uv run vllm-rag eval audit-llm --offline-llm > /dev/null
+python3 -c 'import json,sys; a,b=(json.load(open(p)) for p in sys.argv[1:]); sys.exit(a!=b)' \
+  data/eval/audit_llm_result.json reference/audit_llm_result.json && echo "label audit: matches reference"
