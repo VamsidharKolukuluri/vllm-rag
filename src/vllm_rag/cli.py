@@ -31,6 +31,24 @@ app.add_typer(ingest_app, name="ingest")
 log = logging.getLogger("vllm_rag")
 
 
+def load_dotenv(path: Path = Path(".env")) -> None:
+    """KEY=value lines from the gitignored .env (GITHUB_TOKEN, ANTHROPIC_API_KEY); the real
+    environment wins."""
+    if not path.is_file():
+        return
+    import os
+
+    for line in path.read_text().splitlines():
+        key, sep, value = line.strip().removeprefix("export ").partition("=")
+        if sep and key and not key.startswith("#"):
+            os.environ.setdefault(key.strip(), value.strip().strip("'\""))
+
+
+@app.callback()
+def _app(ctx: typer.Context) -> None:
+    load_dotenv()
+
+
 class Runtime:
     def __init__(self, cfg: CorpusConfig, offline: bool) -> None:
         self.cfg = cfg
