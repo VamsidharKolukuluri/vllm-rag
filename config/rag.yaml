@@ -45,7 +45,7 @@ answer:
     model: mlx-community/Qwen3-4B-Instruct-2507-4bit
     revision: 50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b   # pinned HF commit
     max_tokens: 700
-  prompt: versioned           # versioned | naive (ANS-2)
+  prompt: versioned           # versioned | naive (ANS-2) | strict (ANS-5)
   retriever: bm25             # the Phase 2 default: per-source lists + docs version filter
   sources_per_list: {docs: 3, threads: 3, release_notes: 2}
-  dedupe_docs_pages: false    # ANS-3
+  dedupe_docs_pages: true     # ANS-3: one version per docs page

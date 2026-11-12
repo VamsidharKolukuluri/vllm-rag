@@ -2,3 +2,4 @@
 base: ../rag.yaml
 answer:
   prompt: naive
+  dedupe_docs_pages: false   # as run, against ANS-1

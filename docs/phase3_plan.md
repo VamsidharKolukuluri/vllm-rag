@@ -3,7 +3,7 @@
 **Status (2026-11-12).** Option C is built: one LLM interface with a local MLX backend and a
 Claude backend. No `ANTHROPIC_API_KEY` was available, so the first answer evals run on the
 local model (Qwen3-4B-Instruct-2507, 4-bit, pinned revision). Steps 1 and 3 below are done,
-step 2 is done except the LLM judge, and step 4 has started (ANS-1..4 in
+step 2 is done except the LLM judge, and step 4 has five experiments done (ANS-1..5 in
 `docs/experiments.md`). The rest of this file is the original proposal.
 
 **Goal:** turn retrieval into cited, version-aware answers, and measure answer quality as

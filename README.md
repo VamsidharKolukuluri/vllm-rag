@@ -8,7 +8,9 @@ manifest of hashes proves you got the same one.
 - **Phase 1:** corpus ingestion. Done.
 - **Phase 2:** chunking, retrieval and retrieval evals. Done (human audit of labels pending); see
   [docs/experiments.md](docs/experiments.md) for every measured change.
-- **Phase 3:** the LLM answer layer. Next.
+- **Phase 3:** the LLM answer layer. Built: cited, version-aware answers that abstain, with
+  deterministic answer evals and replayable model outputs. Runs so far use a local 4B model;
+  the Claude backend is a config switch.
 
 ## Quickstart
 
@@ -326,6 +328,65 @@ The biggest wins came from structure, not models:
 - filtering docs to the version the user names
 - chunking list-like release notes finer
 
+## Phase 3: answers
+
+```bash
+uv sync --extra local               # local model via MLX (Apple silicon); or --extra claude
+uv run vllm-rag ask "Why does Qwen2.5-VL crash with --enforce-eager on 0.9.0?" --show-sources
+uv run vllm-rag ask "..." --version 0.10.1                    # answer for a stated version
+uv run vllm-rag ask "..." --config config/experiments/answer_claude.yaml   # Claude (API key or `ant auth login`)
+```
+
+**How an answer is built** (`rag/answer.py`)
+- Retrieval is the Phase 2 default: per-source BM25 lists, with docs filtered to the user's
+  version when the docs cover it. Sources are 3 docs pages (one version per page), 3
+  issue/discussion threads and 2 release notes, numbered docs first.
+- Each source carries the versions it applies to and, for issues, the release that shipped
+  the fix. The prompt states the version being answered for and asks for an upgrade
+  recommendation when the fix is newer.
+- The model must cite source numbers and reply `INSUFFICIENT_CONTEXT: …` when the sources
+  don't answer the question.
+
+**LLM backends** (`llm/`). `mlx` runs a pinned Qwen3-4B-Instruct (4-bit) locally with greedy
+decoding. `claude` uses the Anthropic SDK (`claude-opus-5-5`, effort `medium`). Every call
+is cached by model identity and prompt hash in `data/llm_cache/`, and `--offline-llm` turns
+a cache miss into an error instead of a model call.
+
+**Answer evals** (`evals/answers.py`) run all 250 labelled questions with deterministic
+checks and no LLM judge: abstention, citation validity, whether a gold source was in context
+and whether it was cited, whether the answer names the gold version, and whether it names a
+version that appears in no source.
+
+```bash
+uv run vllm-rag eval answers --name ans_base --config config/experiments/answer_base.yaml
+uv run vllm-rag eval compare-answers ans_base ans_dedupe
+```
+
+**Reproducing them without the model.** The model's responses (not the prompts) are
+committed in `reference/llm_responses.jsonl.gz`. `scripts/reproduce.sh` imports them,
+re-scores every answer run with `--offline-llm` and checks the metrics exactly against
+`reference/answers/`.
+
+**Results so far** (local Qwen3-4B, all 250 labelled questions; metric means, with the
+paired comparisons and CIs behind each decision in
+[docs/experiments.md](docs/experiments.md#phase-3-answer-experiments))
+
+| run | abstention correct | abstains, unanswerable | abstains, answerable | gold in context | cited gold | names gold version | decision |
+|---|---|---|---|---|---|---|---|
+| ANS-1 baseline (versioned prompt, 8 sources) | 0.55 | 0.22 | 0.16 | 0.49 | 0.31 | 0.38 | — |
+| ANS-2 no version info in prompt | 0.50 | 0.52 | 0.52 | 0.49 | 0.18 | 0.18 | rejected |
+| ANS-3 one version per docs page | 0.54 | 0.21 | 0.18 | 0.52 | 0.28 | 0.41 | adopted (default) |
+| ANS-4 13 sources | 0.58 | 0.26 | 0.14 | 0.57 | 0.26 | 0.38 | rejected |
+| ANS-5 stricter abstention rule | 0.53 | 0.30 | 0.27 | 0.49 | 0.28 | 0.39 | rejected |
+
+What this says so far:
+- Version metadata in the prompt is what makes answers name the right release (0.38 vs 0.18).
+- Abstention accuracy stays near 0.55 whatever the prompt says. Prompts move how often the
+  4B model declines, not whether it can tell answerable from unanswerable questions; that
+  needs a stronger model or a separate answerability check.
+- Raising the retrieval ceiling (gold in context) didn't raise gold citations with this model.
+- Correctness against the gold answers needs the calibrated LLM judge (not built yet).
+
 ## Known gaps
 - **`fixed_in` misses one kind of cherry-pick.** Patch-release cherry-picks are matched by
   the PR number in the commit subject (v4). The one known miss is #38083 in v0.18.1, which
@@ -359,14 +420,16 @@ src/vllm_rag/ingest/
   noise.py versions.py roles.py
   eval_pool.py manifest.py schema.py config.py
 src/vllm_rag/rag/            chunking, indexes (BM25/dense/RRF), query cleaning, reranking, build
+src/vllm_rag/rag/answer.py   numbered sources, prompts, citation + abstention parsing
+src/vllm_rag/llm/            LLM backends (MLX, Claude), response cache, export/import
 src/vllm_rag/evals/          eval-set derivation, label sheet round trip, metrics + bootstrap,
-                             runner, paired compare
-config/rag.yaml              Phase 2 config (pinned models, chunk sizes, retrieval)
+                             runner, paired compare, answer evals
+config/rag.yaml              Phase 2/3 config (pinned models, chunk sizes, retrieval, answers)
 config/experiments/          one small YAML diff per experiment (inherits rag.yaml)
 docs/experiments.md          experiment log: hypothesis, change, paired result, decision
 docs/labelling.md            hand-labelling guide for the held-out test set
-reference/                   committed manifests + v2 eval summary that reproduce.sh verifies against
-scripts/reproduce.sh         one command: corpus -> index -> evals -> verify
+reference/                   committed manifests, eval and answer summaries, model responses
+scripts/reproduce.sh         one command: corpus -> index -> evals -> answers -> verify
 tests/                       pytest, mocked transport + fixtures, no network
 ```
 

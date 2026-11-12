@@ -1,0 +1,5 @@
+# ANS-5: versioned prompt + "related sources are not enough" abstention rule (docs/experiments.md).
+base: ../rag.yaml
+answer:
+  prompt: strict
+  dedupe_docs_pages: false   # as run, against ANS-1

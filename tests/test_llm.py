@@ -108,3 +108,19 @@ def test_claude_refusal_returns_no_text(monkeypatch):
     _fake_anthropic(monkeypatch, "refusal", [_Block("text", "partial")])
     resp = ClaudeLLM(LLMConfig(backend="claude", model="claude-opus-5-5")).complete(REQ)
     assert resp.text == "" and resp.stop_reason == "refusal"
+
+
+def test_exported_responses_replay_offline(tmp_path):
+    from vllm_rag.llm.base import export_responses, import_responses
+
+    live = CachedLLM(FakeLLM(), tmp_path / "a")
+    live.complete(REQ)
+    n = export_responses(tmp_path / "a", tmp_path / "r.jsonl.gz")
+    assert n == 1
+    assert import_responses(tmp_path / "r.jsonl.gz", tmp_path / "b") == {"imported": 1, "present": 0}
+    replay = CachedLLM(FakeLLM(), tmp_path / "b", offline=True)  # same identity, empty model
+    assert replay.complete(REQ).text == "answer to q1"
+    exported = (tmp_path / "r.jsonl.gz").read_bytes()
+    import gzip
+
+    assert b"q1" not in gzip.decompress(exported).replace(b"answer to q1", b"")  # no prompts

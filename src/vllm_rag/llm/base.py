@@ -8,6 +8,7 @@ can re-score cached answers without the model or an API key.
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import logging
@@ -82,6 +83,43 @@ class CachedLLM:
         tmp.write_text(json.dumps(record, indent=1, sort_keys=True))
         tmp.replace(path)
         return resp
+
+
+def export_responses(cache_dir: Path, out: Path, keys: set[str] | None = None) -> int:
+    """Write cached responses (key, model identity, response; no prompts) to a gzipped JSONL.
+
+    Committed alongside the answer-eval summaries, it lets anyone re-score the answer evals
+    with `--offline-llm` on any machine: prompts are rebuilt locally from the corpus and
+    looked up by their key, so a corpus or prompt change shows up as a cache miss.
+    """
+    rows = []
+    for path in sorted(cache_dir.glob("*/*.json")):
+        if keys is None or path.stem in keys:
+            rec = json.loads(path.read_text())
+            rows.append({"key": path.stem, "llm": rec["llm"], "response": rec["response"]})
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with gzip.open(out, "wt") as f:
+        for row in rows:
+            f.write(json.dumps(row, sort_keys=True) + "\n")
+    return len(rows)
+
+
+def import_responses(src: Path, cache_dir: Path) -> dict[str, int]:
+    """Load exported responses into the cache. Existing entries are left alone."""
+    stats = {"imported": 0, "present": 0}
+    with gzip.open(src, "rt") as f:
+        for line in f:
+            row = json.loads(line)
+            path = cache_dir / row["key"][:2] / f"{row['key']}.json"
+            if path.exists():
+                stats["present"] += 1
+                continue
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(
+                json.dumps({"llm": row["llm"], "response": row["response"]}, indent=1, sort_keys=True)
+            )
+            stats["imported"] += 1
+    return stats
 
 
 class MLXLLM:

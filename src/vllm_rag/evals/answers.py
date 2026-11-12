@@ -228,3 +228,22 @@ def compare_answer_runs(results_dir, baseline: str, candidate: str, seed: int) -
         "Bold: the paired-bootstrap 95% CI excludes 0. Conditional metrics compare items where both runs have a value.",
     ]
     return "\n".join(lines) + "\n"
+
+
+def verify_answer_summary(summary: dict[str, Any], reference: dict[str, Any], tol: float) -> dict[str, Any]:
+    """Compare an answer run to a committed reference: same labelled items, metric means within tol."""
+    failures = []
+    for field in ("items_sha256", "labels_sha256"):
+        if summary.get(field) != reference.get(field):
+            failures.append(f"{field} differs: the labelled set isn't the reference's")
+    checked = 0
+    for m in METRICS:
+        ref, run = reference["results"].get(m), summary["results"].get(m)
+        if ref is None:
+            continue
+        checked += 1
+        if run is None or abs(run["mean"] - ref["mean"]) > tol or run["n"] != ref["n"]:
+            failures.append(
+                f"{m}: {run and run['mean']} (n={run and run['n']}) vs {ref['mean']} (n={ref['n']})"
+            )
+    return {"metrics_checked": checked, "tolerance": tol, "failures": failures, "ok": not failures}

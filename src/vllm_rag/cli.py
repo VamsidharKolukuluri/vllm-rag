@@ -217,7 +217,9 @@ index_app = typer.Typer(no_args_is_help=True, help="Chunk the corpus and build r
 eval_app = typer.Typer(no_args_is_help=True, help="Build eval sets and run retrieval evals.")
 app.add_typer(index_app, name="index")
 app.add_typer(eval_app, name="eval")
-RagConfigOpt = Annotated[Path, typer.Option("--config", help="Phase 2 config.")]
+RagConfigOpt = Annotated[
+    Path, typer.Option("--config", help="RAG config (config/rag.yaml or an experiment YAML).")
+]
 
 
 def _rag(config: Path):
@@ -531,6 +533,67 @@ def eval_compare_answers(
     md = compare_answer_runs(root, baseline, candidate, cfg.seed)
     (root / candidate / f"vs_{baseline}.md").write_text(md)
     typer.echo(md)
+
+
+@eval_app.command("export-llm-cache")
+def eval_export_llm_cache(
+    runs: Annotated[list[str], typer.Argument(help="Answer runs whose responses to export")],
+    out: Annotated[Path, typer.Option(help="Gzipped JSONL to write")] = Path(
+        "reference/llm_responses.jsonl.gz"
+    ),
+    config: RagConfigOpt = Path("config/rag.yaml"),
+) -> None:
+    """Export the cached LLM responses used by answer runs (responses only, no prompts)."""
+    from .ingest.schema import read_jsonl
+    from .llm.base import export_responses
+
+    cfg = _rag(config)
+    keys = set()
+    for run in runs:
+        rows = read_jsonl(cfg.eval_dir / "answers" / run / "per_item.jsonl")
+        missing = [r["id"] for r in rows if not r["llm"].get("cache_key")]
+        if missing:
+            raise typer.BadParameter(
+                f"{run}: {len(missing)} rows have no cache_key; re-run it with --offline-llm"
+            )
+        keys |= {r["llm"]["cache_key"] for r in rows}
+    n = export_responses(cfg.answer.cache_dir, out, keys)
+    typer.echo(json.dumps({"runs": runs, "responses": n, "keys": len(keys), "out": str(out)}))
+    if n != len(keys):
+        raise typer.Exit(1)
+
+
+@eval_app.command("import-llm-cache")
+def eval_import_llm_cache(
+    src: Annotated[Path, typer.Argument(help="Exported responses")] = Path(
+        "reference/llm_responses.jsonl.gz"
+    ),
+    config: RagConfigOpt = Path("config/rag.yaml"),
+) -> None:
+    """Load exported LLM responses into data/llm_cache, so answer evals re-score with --offline-llm."""
+    from .llm.base import import_responses
+
+    typer.echo(json.dumps(import_responses(src, _rag(config).answer.cache_dir)))
+
+
+@eval_app.command("verify-answers")
+def eval_verify_answers(
+    name: Annotated[str, typer.Argument(help="Answer run to check")],
+    reference: Annotated[Path, typer.Option(help="Committed answer summary")] = Path(
+        "reference/answers/ans_base_summary.json"
+    ),
+    tol: Annotated[float, typer.Option(help="Max |difference| per metric mean")] = 0.0,
+    config: RagConfigOpt = Path("config/rag.yaml"),
+) -> None:
+    """Check an answer run's metrics against a committed reference (exit 1 on any difference > tol)."""
+    from .evals.answers import verify_answer_summary
+
+    cfg = _rag(config)
+    summary = json.loads((cfg.eval_dir / "answers" / name / "summary.json").read_text())
+    result = verify_answer_summary(summary, json.loads(reference.read_text()), tol)
+    typer.echo(json.dumps(result, indent=1))
+    if not result["ok"]:
+        raise typer.Exit(1)
 
 
 if __name__ == "__main__":

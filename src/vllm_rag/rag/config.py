@@ -69,6 +69,7 @@ class AnswerConfig(BaseModel):
     llm: LLMConfig = LLMConfig()
     # versioned: states the user's version, gives each source its versions and fix release,
     # and tells the model to recommend an upgrade. naive: same sources and rules without them.
+    # strict: versioned + a stricter bar for answering (ANS-5).
     prompt: str = "versioned"
     retriever: str = "bm25"  # bm25 | dense | hybrid; per-source lists + docs version filter
     # sources given to the model from each list (record-level, best chunk per record)

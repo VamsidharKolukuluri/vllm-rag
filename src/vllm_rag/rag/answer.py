@@ -54,6 +54,15 @@ docs pages, release notes and resolved GitHub issues and discussions.
 - If a fix shipped in a release newer than the user's version, say which release has the fix
   and recommend upgrading to it. State the version your answer is for."""
 
+# ANS-5: the versioned prompt plus a stricter standard for what counts as an answer
+SYSTEM_STRICT = (
+    SYSTEM_VERSIONED
+    + f"""
+- Before answering, check that a source addresses this exact problem, error or feature and
+  says how it was resolved or how it works. Sources about a similar error, a different model
+  or general setup are not enough: reply {ABSTAIN} instead of piecing an answer together."""
+)
+
 SYSTEM_NAIVE = f"""You answer questions about vLLM, the LLM inference and serving engine, using numbered sources:
 docs pages, release notes and resolved GitHub issues and discussions.
 
@@ -119,10 +128,10 @@ def format_source(s: Source, versioned: bool) -> str:
 
 
 def build_prompt(question: str, sources: list[Source], version: str | None, variant: str) -> tuple[str, str]:
-    if variant not in ("versioned", "naive"):
+    if variant not in ("versioned", "naive", "strict"):
         raise ValueError(f"unknown prompt variant {variant!r}")
-    versioned = variant == "versioned"
-    system = SYSTEM_VERSIONED if versioned else SYSTEM_NAIVE
+    versioned = variant != "naive"
+    system = {"versioned": SYSTEM_VERSIONED, "naive": SYSTEM_NAIVE, "strict": SYSTEM_STRICT}[variant]
     body = "\n\n---\n\n".join(format_source(s, versioned) for s in sources) or "(no sources found)"
     parts = [f"Sources:\n\n{body}", "---"]
     if versioned:
@@ -267,7 +276,8 @@ def answer_question(
     resolved, how = retriever.resolve_version(question, version)
     sources = retriever.sources(question, resolved, exclude)
     system, user = build_prompt(question, sources, resolved, cfg.prompt)
-    resp = llm.complete(LLMRequest(system=system, user=user, max_tokens=cfg.llm.max_tokens))
+    req = LLMRequest(system=system, user=user, max_tokens=cfg.llm.max_tokens)
+    resp = llm.complete(req)
     abstained = is_abstention(resp.text)
     cites = [] if abstained else parse_citations(resp.text)
     valid = {s.n for s in sources}
@@ -286,5 +296,6 @@ def answer_question(
             "usage": resp.usage,
             "seconds": resp.seconds,
             "cached": resp.cached,
+            "cache_key": llm.key(req) if hasattr(llm, "key") else None,
         },
     )

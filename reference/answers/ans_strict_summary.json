@@ -1,0 +1,111 @@
+{
+  "answer_config": {
+    "cache_dir": "data/llm_cache",
+    "dedupe_docs_pages": false,
+    "llm": {
+      "backend": "mlx",
+      "effort": null,
+      "max_tokens": 700,
+      "model": "mlx-community/Qwen3-4B-Instruct-2507-4bit",
+      "revision": "50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b"
+    },
+    "prompt": "strict",
+    "retriever": "bm25",
+    "sources_per_list": {
+      "docs": 3,
+      "release_notes": 2,
+      "threads": 3
+    }
+  },
+  "items_sha256": "366d785fd9d91057202c0a6af393abe3885b5fe703a97dda99de3c2af1d98c19",
+  "labels_sha256": "7920004408160f0e8c9f21e2b72884ad0e5552a617569e687f1171611b46b9e9",
+  "llm": {
+    "backend": "mlx",
+    "model": "mlx-community/Qwen3-4B-Instruct-2507-4bit",
+    "revision": "50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b",
+    "temperature": 0
+  },
+  "name": "ans_strict",
+  "rag_config_sha256": "6c46e76d4f5c7d85a6a8c9796da8e8e479af5217826ff3bbe61956ff171a267e",
+  "results": {
+    "abstain_correct": {
+      "ci95": [
+        0.468,
+        0.592
+      ],
+      "mean": 0.532,
+      "n": 250
+    },
+    "abstain_precision": 0.493,
+    "abstained_answerable": {
+      "ci95": [
+        0.194,
+        0.3433
+      ],
+      "mean": 0.2687,
+      "n": 134
+    },
+    "abstained_unanswerable": {
+      "ci95": [
+        0.2241,
+        0.3879
+      ],
+      "mean": 0.3017,
+      "n": 116
+    },
+    "cached": 0,
+    "citation_valid": {
+      "ci95": [
+        0.9106,
+        0.9777
+      ],
+      "mean": 0.9441,
+      "n": 179
+    },
+    "cited_gold": {
+      "ci95": [
+        0.2015,
+        0.3582
+      ],
+      "mean": 0.2836,
+      "n": 134
+    },
+    "cited_gold_given_context": {
+      "ci95": [
+        0.4615,
+        0.7077
+      ],
+      "mean": 0.5846,
+      "n": 65
+    },
+    "gold_in_context": {
+      "ci95": [
+        0.403,
+        0.5746
+      ],
+      "mean": 0.4851,
+      "n": 134
+    },
+    "llm_seconds_mean": 11.11,
+    "n": 250,
+    "stop_reasons": {
+      "end_turn": 250
+    },
+    "unsupported_version": {
+      "ci95": [
+        0.0112,
+        0.0615
+      ],
+      "mean": 0.0335,
+      "n": 179
+    },
+    "version_hit": {
+      "ci95": [
+        0.2952,
+        0.4857
+      ],
+      "mean": 0.3905,
+      "n": 105
+    }
+  }
+}

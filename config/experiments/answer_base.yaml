@@ -1,0 +1,4 @@
+# ANS-1 baseline as run: before ANS-3 made one-version-per-docs-page the default.
+base: ../rag.yaml
+answer:
+  dedupe_docs_pages: false

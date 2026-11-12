@@ -309,3 +309,208 @@ doesn't depend on another output.
   significantly worse. For an LLM reading the top 10 of each list, recall@10 matters more
   than MRR: on `labelled` that's 0.72 (bm25) and 0.70 (hybrid).
 - **Open.** The human audit of the model labels; routing by query type.
+
+---
+
+# Phase 3: answer experiments
+
+Every answer experiment runs on all 250 labelled questions: 134 answerable and 116 that the
+corpus can't answer. A question's own thread is always excluded from its sources. Metrics
+are deterministic and need no judge (`src/vllm_rag/evals/answers.py`):
+
+| metric | on | what it checks |
+|---|---|---|
+| abstention correct | all 250 | declined exactly when the question is unanswerable |
+| abstained (recall) | 116 unanswerable | the model says it can't answer |
+| false abstain | 134 answerable | the model declines an answerable question |
+| citations valid | answered | at least one citation, and every cited number exists |
+| gold in context | answerable | a gold source was among the sources given (retrieval ceiling) |
+| cited gold | answerable | the answer cites a gold source; also reported when gold was in context |
+| version hit | answerable whose gold answer names a 0.x version | the answer names that version |
+| unsupported version | answered | the answer names a vLLM version found in neither the question nor any source |
+
+Runs and comparisons:
+
+```bash
+uv run vllm-rag eval answers --name <run> [--config config/experiments/answer_<x>.yaml]
+uv run vllm-rag eval compare-answers ans_base <run>
+uv run vllm-rag eval answers --name <run> --offline-llm   # re-score from data/llm_cache, no model
+```
+
+The model is local: Qwen3-4B-Instruct-2507, 4-bit MLX, pinned revision, greedy decoding,
+about 11 s per answer on an M3 Pro. Every call is cached by model identity and prompt hash,
+so a rerun is byte-identical and free. No API key was available for these runs. The same
+experiments on Claude are a config switch (`config/experiments/answer_claude.yaml`).
+
+## ANS-1: baseline (`ans_base`)
+
+**Setup**
+- **Retrieval:** v4 default, BM25 per-source lists with the docs version filter. The answer
+  layer's lists were checked to be identical to the eval runner's on all 134 answerable
+  items.
+- **Sources:** 3 docs, 3 threads and 2 release notes, best chunk each.
+- **Prompt:** the `versioned` prompt: user version, source versions, fix releases and an
+  upgrade rule.
+
+| metric | mean [95% CI] | n |
+|---|---|---|
+| abstention correct (all) | 0.552 [0.49–0.61] | 250 |
+| abstained, on unanswerable (recall) | 0.224 [0.16–0.30] | 116 |
+| abstained, on answerable (false abstain) | 0.164 [0.10–0.23] | 134 |
+| citations valid, on answered | 0.931 [0.90–0.97] | 202 |
+| gold source in context, on answerable | 0.485 [0.40–0.57] | 134 |
+| cited a gold source, on answerable | 0.306 [0.23–0.39] | 134 |
+| cited a gold source, when gold in context | 0.631 [0.51–0.75] | 65 |
+| names the gold version, when gold names one | 0.381 [0.30–0.48] | 105 |
+| names an unsupported version, on answered | 0.020 [0.01–0.04] | 202 |
+
+**Reading it.**
+- **Abstention is the weak point.** The model declines only 22% of unanswerable questions.
+  Its abstention precision is 0.54, about the base rate. On 90 of the 116, it wrote a
+  confident answer from sources that were related but not on point: a similar error, the
+  feature's general docs, or another model.
+- **Retrieval caps the answer.** A gold source is among the 8 given sources for only 49%
+  of answerable questions. Given one, the model cites it 63% of the time.
+- **Version misses are mostly retrieval.** Of 65 misses on questions whose gold answer
+  names a version, in 39 that version appears in no source given to the model. In 26 the
+  version was there and the answer omitted it.
+- **Invented versions are rare.** 2% of answers name an unsupported version. The model
+  mostly fails by answering a nearby question, not by making up facts that are easy to
+  check.
+
+## ANS-2: version information in the prompt (`ans_naive` vs `ans_base`)
+
+**Hypothesis.** Giving the model the user's version, each source's versions and each fix's
+release, plus an upgrade rule, makes answers name the right release more often.
+
+**Change.** The `naive` prompt: the same sources, numbering, citation rule and abstention
+rule, but no version line, no version/fix metadata on sources and no upgrade rule
+(`config/experiments/answer_naive.yaml`).
+
+| metric (candidate − baseline, paired) | n | Δ [95% CI] |
+|---|---|---|
+| abstention correct (all) | 250 | −0.056 [−0.13, +0.02] |
+| abstained, on unanswerable | 116 | **+0.293** [+0.20, +0.39] |
+| abstained, on answerable (false abstain) | 134 | **+0.358** [+0.26, +0.45] |
+| cited a gold source, on answerable | 134 | **−0.127** [−0.22, −0.04] |
+| cited a gold source, when gold in context | 65 | **−0.262** [−0.43, −0.09] |
+| names the gold version, when gold names one | 105 | **−0.200** [−0.30, −0.10] |
+| names an unsupported version, on answered | 112 | −0.027 [−0.06, +0.00] |
+
+**Result.** Without version information the model declines about half of *all* questions:
+52% of unanswerable and 52% of answerable. Its abstention accuracy doesn't change
+(n.s.), so it hedges more without being any more selective. On the questions it does
+answer it cites gold less often, and it names the right version less than half as often
+(0.18 vs 0.38).
+
+**Decision: keep `versioned`.** Metadata on sources helps the model use them. This is also
+why abstention recall is never reported alone: here it rose by 0.29 while the system got
+no better at telling answerable from unanswerable.
+
+## ANS-3: one version per docs page (`ans_dedupe` vs `ans_base`)
+
+**Hypothesis.** Each docs version is its own record, so when the question names no version
+that the docs cover, one page can take all three docs slots (e.g. the same page for
+0.29.0, 0.30.0 and 0.31.0). That happened on 226 of the 250 baseline questions. Keeping
+only the best-ranked version of each page gives the model more distinct evidence.
+
+**Change.** `answer.dedupe_docs_pages: true` (`config/experiments/answer_dedupe.yaml`).
+Threads and release notes are unaffected.
+
+| metric (candidate − baseline, paired) | n | Δ [95% CI] |
+|---|---|---|
+| abstention correct (all) | 250 | −0.016 [−0.06, +0.03] |
+| abstained, on unanswerable | 116 | −0.017 [−0.07, +0.03] |
+| abstained, on answerable (false abstain) | 134 | +0.015 [−0.05, +0.08] |
+| citations valid, on answered | 186 | +0.011 [−0.04, +0.05] |
+| gold source in context, on answerable | 134 | **+0.037** [+0.01, +0.07] |
+| cited a gold source, on answerable | 134 | −0.022 [−0.08, +0.04] |
+| cited a gold source, when gold in context | 65 | −0.046 [−0.17, +0.08] |
+| names the gold version, when gold names one | 105 | +0.029 [−0.03, +0.10] |
+| names an unsupported version, on answered | 186 | +0.000 [−0.02, +0.02] |
+
+**Result.** The retrieval ceiling rises by 3.7 points (significant): five more answerable
+questions get a gold page into context. Nothing the model writes changes measurably.
+
+**Decision: adopt (now the default in `config/rag.yaml`).** The change removes a defect,
+costs nothing and makes the context strictly more varied, and the higher retrieval ceiling
+matters more for a stronger model than this 4B one. It isn't credited with any answer
+gain. Earlier runs are pinned to the old behaviour (`config/experiments/answer_base.yaml`,
+`answer_naive.yaml`, `answer_strict.yaml`) so they replay exactly.
+
+## ANS-4: more sources (`ans_wide` vs `ans_base`)
+
+**Hypothesis.** Retrieval caps the answer (ANS-1: gold in context for 49%). Giving the model
+13 sources instead of 8 (5 docs, 5 threads, 3 release notes; docs deduplicated as in ANS-3)
+raises that ceiling, and the model cites gold more often.
+
+**Change.** `config/experiments/answer_wide.yaml`.
+
+| metric (candidate − baseline, paired) | n | Δ [95% CI] |
+|---|---|---|
+| abstention correct (all) | 250 | +0.028 [−0.02, +0.08] |
+| abstained, on unanswerable | 116 | +0.035 [−0.05, +0.11] |
+| abstained, on answerable (false abstain) | 134 | −0.022 [−0.08, +0.04] |
+| citations valid, on answered | 181 | −0.028 [−0.08, +0.03] |
+| gold source in context, on answerable | 134 | **+0.082** [+0.04, +0.13] |
+| cited a gold source, on answerable | 134 | −0.045 [−0.13, +0.03] |
+| cited a gold source, when gold in context | 65 | **−0.154** [−0.29, −0.02] |
+| names the gold version, when gold names one | 105 | +0.000 [−0.08, +0.08] |
+| names an unsupported version, on answered | 181 | +0.017 [−0.01, +0.04] |
+
+Against `ans_dedupe` (so only the extra sources differ): gold in context **+0.045**
+[+0.01, +0.08], cited gold −0.022 [−0.09, +0.04], everything else n.s.
+
+**Result.** The retrieval half of the hypothesis holds: 8 more points of answerable
+questions get a gold source into context. The generation half fails. On the 65 questions
+where the baseline already had gold in context, the wider context makes the model cite it
+15 points *less* often (significant): the extra, related-looking sources pull its answer
+away from the right one. Net, it cites gold no more often than before. Answers also take
+30% longer (14.6 s vs 11.2 s mean).
+
+**Decision: reject for this model.** More context helps only if the model can pick the
+right source out of it, and a 4B model can't yet. Re-test on Claude, where the ceiling, not
+selection, should be the limit; the config is ready.
+
+## ANS-5: a stricter standard for answering (`ans_strict` vs `ans_base`)
+
+**Hypothesis.** ANS-1's main failure is answering unanswerable questions from related but
+off-point sources. Telling the model what "not enough" looks like (a similar error, a
+different model, general setup) makes it decline those, without declining answerable ones.
+
+**Change.** The `strict` prompt: the versioned prompt plus one rule. Before answering, check
+that a source addresses this exact problem and says how it was resolved or works; otherwise
+reply `INSUFFICIENT_CONTEXT` (`config/experiments/answer_strict.yaml`). Sources are
+unchanged (pinned to the ANS-1 setup).
+
+| metric (candidate − baseline, paired) | n | Δ [95% CI] |
+|---|---|---|
+| abstention correct (all) | 250 | −0.020 [−0.07, +0.03] |
+| abstained, on unanswerable | 116 | **+0.078** [+0.02, +0.15] |
+| abstained, on answerable (false abstain) | 134 | **+0.104** [+0.04, +0.18] |
+| citations valid, on answered | 168 | +0.012 [−0.02, +0.05] |
+| cited a gold source, on answerable | 134 | −0.022 [−0.07, +0.02] |
+| cited a gold source, when gold in context | 65 | −0.046 [−0.14, +0.05] |
+| names the gold version, when gold names one | 105 | +0.009 [−0.05, +0.07] |
+| names an unsupported version, on answered | 168 | +0.006 [−0.02, +0.03] |
+
+**Result.** The model declines more often, but no more selectively: +7.8 points on
+unanswerable questions and +10.4 on answerable ones. Of the questions it declines, 49% are
+unanswerable (baseline 54%), barely above the 46% that are unanswerable overall. Overall
+abstention accuracy doesn't move.
+
+**Decision: reject.** Same pattern as ANS-2: prompt wording moves *how often* this model
+abstains, not *whether it can tell* answerable from unanswerable.
+
+## Phase 3 so far: what the answer experiments say
+
+- **Version metadata is the one prompt change that clearly helps** (ANS-2): it doubles how
+  often answers name the right release and keeps the model citing its sources.
+- **Abstention is a capability limit of the 4B model, not a prompting problem.** Two prompt
+  changes (ANS-2, ANS-5) shifted the abstention rate in both directions, and accuracy stayed
+  at about 0.55 every time. The next lever is a stronger model (Claude, one config switch)
+  or a separate answerability check, not more prompt wording.
+- **More context only helps a model that can select from it** (ANS-4). Retrieval ceiling
+  gains (ANS-3, ANS-4) didn't turn into more gold citations here.
+- **Correctness against the gold answers is still unmeasured.** That needs the LLM judge
+  in `docs/phase3_plan.md`, calibrated on a human-graded sample first.

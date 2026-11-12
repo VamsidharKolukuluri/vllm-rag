@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # One command from a fresh clone to verified numbers:
 #   corpus -> index -> eval sets -> eval run -> check against reference/v4_summary.json
+#   -> answer evals replayed from reference/llm_responses.jsonl.gz -> check against reference/answers/
 #
 #   GITHUB_TOKEN=... scripts/reproduce.sh          # full build (~1h API paging + ~15 min embedding)
 #   OFFLINE=1 scripts/reproduce.sh                 # rebuild from an existing data/cache, no network
@@ -37,3 +38,14 @@ if [[ -f reference/labels.csv ]]; then  # committed labels -> data/eval/labelled
 fi
 uv run vllm-rag eval run --name repro > /dev/null
 uv run vllm-rag eval verify repro
+
+# Phase 3 answers: replay the committed model responses (no model, no API key) and check the
+# answer metrics exactly. A prompt that differs from the reference run (e.g. a different corpus)
+# is a cache miss and fails loudly instead of calling a model.
+uv run vllm-rag eval import-llm-cache reference/llm_responses.jsonl.gz
+for run in ans_base:experiments/answer_base ans_naive:experiments/answer_naive ans_dedupe:rag \
+           ans_wide:experiments/answer_wide ans_strict:experiments/answer_strict; do
+  name=${run%%:*}
+  uv run vllm-rag eval answers --name "repro_$name" --config "config/${run#*:}.yaml" --offline-llm > /dev/null
+  uv run vllm-rag eval verify-answers "repro_$name" --reference "reference/answers/${name}_summary.json"
+done

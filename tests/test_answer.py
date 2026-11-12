@@ -121,3 +121,10 @@ def test_compare_answer_runs_pairs_items(tmp_path):
     md = compare_answer_runs(tmp_path, "a", "b", seed=1)
     assert "| abstention correct (all) | 20 | **+1.000" in md
     assert "cited a gold source, on answerable" not in md  # no item has a value
+
+
+def test_strict_prompt_extends_versioned_only_in_the_system_prompt():
+    sources = [_src(1, versions=["0.9.0"], fixed_in=["0.9.1"])]
+    s_sys, s_user = build_prompt("q", sources, "0.9.0", "strict")
+    v_sys, v_user = build_prompt("q", sources, "0.9.0", "versioned")
+    assert s_user == v_user and s_sys.startswith(v_sys) and "similar error" in s_sys
