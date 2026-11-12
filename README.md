@@ -367,25 +367,36 @@ committed in `reference/llm_responses.jsonl.gz`. `scripts/reproduce.sh` imports 
 re-scores every answer run with `--offline-llm` and checks the metrics exactly against
 `reference/answers/`.
 
-**Results so far** (local Qwen3-4B, all 250 labelled questions; metric means, with the
-paired comparisons and CIs behind each decision in
-[docs/experiments.md](docs/experiments.md#phase-3-answer-experiments))
+**Results so far** (all 250 labelled questions; metric means, with the paired comparisons
+and CIs behind each decision in [docs/experiments.md](docs/experiments.md#phase-3-answer-experiments)).
+ANS-1 to ANS-5 use the local Qwen3-4B; ANS-6 swaps in `claude-opus-5-5` with the same
+retrieval and prompt. "Judge" is the LLM-judged correctness score (see the caveat below).
 
-| run | abstention correct | abstains, unanswerable | abstains, answerable | gold in context | cited gold | names gold version | decision |
-|---|---|---|---|---|---|---|---|
-| ANS-1 baseline (versioned prompt, 8 sources) | 0.55 | 0.22 | 0.16 | 0.49 | 0.31 | 0.38 | — |
-| ANS-2 no version info in prompt | 0.50 | 0.52 | 0.52 | 0.49 | 0.18 | 0.18 | rejected |
-| ANS-3 one version per docs page | 0.54 | 0.21 | 0.18 | 0.52 | 0.28 | 0.41 | adopted (default) |
-| ANS-4 13 sources | 0.58 | 0.26 | 0.14 | 0.57 | 0.26 | 0.38 | rejected |
-| ANS-5 stricter abstention rule | 0.53 | 0.30 | 0.27 | 0.49 | 0.28 | 0.39 | rejected |
+| run | abstention correct | abstains, unanswerable | abstains, answerable | gold in context | cited gold | names gold version | judge | decision |
+|---|---|---|---|---|---|---|---|---|
+| ANS-1 baseline (versioned prompt, 8 sources) | 0.55 | 0.22 | 0.16 | 0.49 | 0.31 | 0.38 | 0.29 | — |
+| ANS-2 no version info in prompt | 0.50 | 0.52 | 0.52 | 0.49 | 0.18 | 0.18 | 0.16 | rejected |
+| ANS-3 one version per docs page | 0.54 | 0.21 | 0.18 | 0.52 | 0.28 | 0.41 | 0.26 | adopted (default) |
+| ANS-4 13 sources | 0.58 | 0.26 | 0.14 | 0.57 | 0.26 | 0.38 | 0.29 | rejected |
+| ANS-5 stricter abstention rule | 0.53 | 0.30 | 0.27 | 0.49 | 0.28 | 0.39 | 0.25 | rejected |
+| ANS-6 Claude Opus 5.5 as the answerer | 0.65 | 0.78 | 0.47 | 0.52 | 0.42 | 0.45 | 0.37 | measured |
 
 What this says so far:
-- Version metadata in the prompt is what makes answers name the right release (0.38 vs 0.18).
-- Abstention accuracy stays near 0.55 whatever the prompt says. Prompts move how often the
-  4B model declines, not whether it can tell answerable from unanswerable questions; that
-  needs a stronger model or a separate answerability check.
-- Raising the retrieval ceiling (gold in context) didn't raise gold citations with this model.
-- Correctness against the gold answers needs the calibrated LLM judge (not built yet).
+- **Version metadata in the prompt** is what makes answers name the right release (0.38 vs 0.18).
+- **The 4B model can't tell answerable from unanswerable questions.** Its abstention accuracy
+  stays near 0.55 whatever the prompt says; prompts only move how often it declines.
+- **Claude can tell them apart.** With the same sources, Opus declines 78% of unanswerable
+  questions (4B: 21%). When it does answer, the judge scores it 0.70 (4B: 0.32). Its citations
+  are all valid, and it cites a gold source 80% of the time when one was retrieved (4B: 54%).
+- **Retrieval is now the ceiling.** When no gold source was retrieved, both models score
+  about 0.1 on the judge (4B 0.11, Opus 0.08), and Opus mostly declines instead of
+  guessing. When one was retrieved, Opus scores 0.64 and the 4B model 0.41. Gold is in
+  context for only 52% of answerable questions, so better retrieval is the next lever.
+- **The judge score is not human-validated.** It comes from `claude-sonnet-5-5`, a different
+  model from the Opus answerer. The planned blind check against human grades was replaced
+  by a non-expert review of the judge's verdicts on 30 answers, and that review is still in
+  progress. Read it as an LLM-judged score; the deviation is recorded in
+  [docs/experiments.md](docs/experiments.md#answer-correctness-the-llm-judge-rules-fixed-before-any-judge-output).
 
 ## Known gaps
 - **`fixed_in` misses one kind of cherry-pick.** Patch-release cherry-picks are matched by

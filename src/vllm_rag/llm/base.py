@@ -163,6 +163,9 @@ class MLXLLM:
         )
 
 
+RETRIES = 4  # transient Claude API failures, with 2/4/8/16 s backoff
+
+
 class ClaudeLLM:
     """Claude through the official Anthropic SDK.
 
@@ -182,6 +185,7 @@ class ClaudeLLM:
 
     def complete(self, req: LLMRequest) -> LLMResponse:
         import anthropic
+        import httpx2
 
         if self._client is None:
             self._client = anthropic.Anthropic()
@@ -189,16 +193,35 @@ class ClaudeLLM:
         kwargs: dict[str, Any] = {}
         if self.cfg.effort:
             kwargs["output_config"] = {"effort": self.cfg.effort}
-        with self._client.beta.messages.stream(
-            model=self.cfg.model,
-            max_tokens=req.max_tokens,
-            system=req.system,
-            messages=[{"role": "user", "content": req.user}],
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-            **kwargs,
-        ) as stream:
-            msg = stream.get_final_message()
+        # The SDK retries failed requests, but not a stream that drops mid-response
+        # (httpx2.ReadTimeout escapes raw), so retry the whole call a few times.
+        transient = (
+            anthropic.APIConnectionError,
+            anthropic.InternalServerError,
+            anthropic.RateLimitError,
+            httpx2.TransportError,
+        )
+        for attempt in range(RETRIES + 1):
+            try:
+                with self._client.beta.messages.stream(
+                    model=self.cfg.model,
+                    max_tokens=req.max_tokens,
+                    system=req.system,
+                    messages=[{"role": "user", "content": req.user}],
+                    betas=["server-side-fallback-2026-07-01"],
+                    fallbacks="default",
+                    **kwargs,
+                ) as stream:
+                    msg = stream.get_final_message()
+                break
+            except transient as e:
+                if attempt == RETRIES:
+                    raise
+                wait = 2 ** (attempt + 1)
+                log.warning(
+                    "claude call failed (%s: %s); retry %d in %ds", type(e).__name__, e, attempt + 1, wait
+                )
+                time.sleep(wait)
         text = (
             "" if msg.stop_reason == "refusal" else "".join(b.text for b in msg.content if b.type == "text")
         )

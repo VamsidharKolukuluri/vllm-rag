@@ -502,6 +502,48 @@ abstention accuracy doesn't move.
 **Decision: reject.** Same pattern as ANS-2: prompt wording moves *how often* this model
 abstains, not *whether it can tell* answerable from unanswerable.
 
+## ANS-6: Claude as the answerer (`ans_claude` vs `ans_dedupe`)
+
+**Hypothesis:** the 4B model, not retrieval, limits abstention and citation quality (ANS-2 and
+ANS-5 moved the abstention rate but not its accuracy). **Change:** the answer LLM only:
+`claude-opus-5-5`, effort medium (`config/experiments/answer_claude.yaml`). Retrieval,
+prompt and sources are identical to ANS-3, so gold-in-context is the same per item.
+
+Paired, candidate − baseline, n = 250 (134 answerable):
+
+| metric | Δ [95% CI] |
+|---|---|
+| abstention correct (all) | **+0.112 [+0.03, +0.20]** |
+| abstained, on unanswerable | **+0.578 [+0.48, +0.67]** |
+| abstained, on answerable (false abstain) | **+0.291 [+0.19, +0.39]** |
+| citations valid, on answered | **+0.070 [+0.02, +0.13]** |
+| cited a gold source, on answerable | **+0.134 [+0.07, +0.21]** |
+| cited a gold source, when gold in context | **+0.257 [+0.13, +0.39]** |
+| names the gold version | +0.038 [-0.05, +0.11] |
+| LLM judge, on answerable | **+0.108 [+0.05, +0.17]** |
+
+Judge score split by whether retrieval found a gold source (answerable items):
+
+| | gold in context (n=70) | gold not in context (n=64) | when it answers |
+|---|---|---|---|
+| Qwen3-4B (`ans_dedupe`) | 0.41 | 0.11 | 0.32 (n=110) |
+| Opus 5.5 (`ans_claude`) | 0.64 | 0.08 | 0.70 (n=71) |
+
+**Result:**
+- **The hypothesis holds for abstention.** Opus declines 78% of unanswerable questions;
+  the 4B model declines 21%.
+- **It declines more answerable questions too (47%).** Most of those are items where
+  retrieval missed the gold source: on them both models score about 0.1, and declining is
+  the honest answer.
+- **Opus is much more accurate when it answers** (0.70 vs 0.32 judge score). It also cites
+  the gold source far more often when one was retrieved.
+- **Version naming didn't change.** Both models get the version from the same metadata.
+
+**Decision:** recorded as a measured comparison, not a default change. The local model
+stays the default (free, reproducible offline); Claude is one config switch. The finding
+sets the next step: **retrieval recall (gold in context: 0.52) is now the binding
+constraint**, not the answer model.
+
 ## Phase 3 so far: what the answer experiments say
 
 - **Version metadata is the one prompt change that clearly helps** (ANS-2): it doubles how
@@ -512,8 +554,11 @@ abstains, not *whether it can tell* answerable from unanswerable.
   or a separate answerability check, not more prompt wording.
 - **More context only helps a model that can select from it** (ANS-4). Retrieval ceiling
   gains (ANS-3, ANS-4) didn't turn into more gold citations here.
-- **Correctness against the gold answers is still unmeasured.** That needs the LLM judge
-  in `docs/phase3_plan.md`, calibrated on a human-graded sample first.
+- **A stronger answer model fixes abstention but not recall** (ANS-6). Opus tells answerable
+  from unanswerable questions and is accurate when it answers; with no gold source in
+  context, neither model can answer. Retrieval recall is the next lever.
+- **Correctness is LLM-judged, not yet human-validated.** See the deviation note in the
+  judge section below.
 
 ## Answer correctness: the LLM judge (rules fixed before any judge output)
 
@@ -543,4 +588,22 @@ uv run vllm-rag eval judge ans_dedupe            # needs ANTHROPIC_API_KEY; adds
 uv run vllm-rag eval judge-agreement ans_dedupe  # after the sheet is graded
 ```
 
-Status: code and both grading sheets are ready; the judge hasn't been run (no API key yet).
+**Deviation from the plan (2026-11-12, recorded before any agreement number was computed):**
+- **Blind grading was replaced by a review of the judge's verdicts.** The grader graded 4
+  answers blind. The grader is not a vLLM domain expert. For the other 26, they chose to
+  review the judge's verdicts and reasons, shown pre-filled, and to change any that looked
+  wrong.
+- **Those 4 blind grades are slightly contaminated.** They are also the worked examples in
+  the grading guide, which included suggested grades. The grader still disagreed with the
+  suggestions on 3 of the 4.
+- **A κ over the reviewed rows would be inflated by anchoring**, so it is not reported as
+  validation. The report gives two things instead:
+  1. Agreement on the 4 blind rows, as anecdote only, since n is far too small for κ.
+  2. The override rate on the 26 reviewed rows.
+- **`judge_score` is labelled "LLM-judged, spot-reviewed by a non-expert", not
+  human-validated.** The κ ≥ 0.6 bar was not tested.
+- **The label audit was not done.** It needs domain knowledge to check sources.
+
+Status: the judge has run on all six answer runs (ANS-1 to ANS-6); every verdict replays
+offline from `reference/llm_responses.jsonl.gz`. Review of the 26 pre-filled verdicts is
+pending.

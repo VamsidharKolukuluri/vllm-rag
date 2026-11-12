@@ -74,22 +74,37 @@ class _Stream:
         return self.msg
 
 
-def _fake_anthropic(monkeypatch, stop_reason, content):
+class _APIError(Exception):
+    pass
+
+
+def _fake_anthropic(monkeypatch, stop_reason, content, failures=()):
+    """`failures`: exceptions the first calls raise, in order, before the stream succeeds."""
     sent = {}
     usage = types.SimpleNamespace(input_tokens=10, output_tokens=5)
     msg = types.SimpleNamespace(
         stop_reason=stop_reason, content=content, model="claude-opus-5-5", usage=usage
     )
+    pending = list(failures)
 
     class Messages:
         def stream(self, **kwargs):
             sent.update(kwargs)
+            sent["calls"] = sent.get("calls", 0) + 1
+            if pending:
+                raise pending.pop(0)
             return _Stream(msg)
 
     class Client:
         beta = types.SimpleNamespace(messages=Messages())
 
-    monkeypatch.setitem(sys.modules, "anthropic", types.SimpleNamespace(Anthropic=Client))
+    fake = types.SimpleNamespace(
+        Anthropic=Client,
+        APIConnectionError=_APIError,
+        InternalServerError=_APIError,
+        RateLimitError=_APIError,
+    )
+    monkeypatch.setitem(sys.modules, "anthropic", fake)
     return sent
 
 
@@ -108,6 +123,26 @@ def test_claude_refusal_returns_no_text(monkeypatch):
     _fake_anthropic(monkeypatch, "refusal", [_Block("text", "partial")])
     resp = ClaudeLLM(LLMConfig(backend="claude", model="claude-opus-5-5")).complete(REQ)
     assert resp.text == "" and resp.stop_reason == "refusal"
+
+
+def test_claude_retries_a_dropped_stream(monkeypatch):
+    import httpx2
+
+    monkeypatch.setattr("vllm_rag.llm.base.time.sleep", lambda s: None)
+    sent = _fake_anthropic(
+        monkeypatch, "end_turn", [_Block("text", "ok")], failures=[httpx2.ReadTimeout("timed out")]
+    )
+    resp = ClaudeLLM(LLMConfig(backend="claude", model="claude-opus-5-5")).complete(REQ)
+    assert resp.text == "ok" and sent["calls"] == 2
+
+
+def test_claude_gives_up_after_the_retries(monkeypatch):
+    from vllm_rag.llm.base import RETRIES
+
+    monkeypatch.setattr("vllm_rag.llm.base.time.sleep", lambda s: None)
+    _fake_anthropic(monkeypatch, "end_turn", [], failures=[_APIError("down")] * (RETRIES + 1))
+    with pytest.raises(_APIError):
+        ClaudeLLM(LLMConfig(backend="claude", model="claude-opus-5-5")).complete(REQ)
 
 
 def test_exported_responses_replay_offline(tmp_path):

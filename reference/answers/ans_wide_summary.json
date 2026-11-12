@@ -18,6 +18,20 @@
     }
   },
   "items_sha256": "366d785fd9d91057202c0a6af393abe3885b5fe703a97dda99de3c2af1d98c19",
+  "judge": {
+    "llm": {
+      "backend": "claude",
+      "effort": "low",
+      "model": "claude-sonnet-5-5"
+    },
+    "unparsed": 0,
+    "verdicts": {
+      "abstained": 19,
+      "correct": 18,
+      "incorrect": 55,
+      "partial": 42
+    }
+  },
   "labels_sha256": "7920004408160f0e8c9f21e2b72884ad0e5552a617569e687f1171611b46b9e9",
   "llm": {
     "backend": "mlx",
@@ -84,6 +98,14 @@
         0.6493
       ],
       "mean": 0.5672,
+      "n": 134
+    },
+    "judge_score": {
+      "ci95": [
+        0.2313,
+        0.3507
+      ],
+      "mean": 0.291,
       "n": 134
     },
     "llm_seconds_mean": 14.59,
