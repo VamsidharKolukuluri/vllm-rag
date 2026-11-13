@@ -62,6 +62,32 @@ changed. The 0.93 rates are from that second run.
 Several unanswerable rows carry gold-answer notes the auditor found unsupported. They aren't
 used in any metric (the judge scores answerable items only).
 
+### Full model audit (all 250 labels)
+
+`uv run vllm-rag eval audit-llm --full` runs the same auditor over every model-made label
+(`reference/audit_llm_full_result.json`):
+
+| aspect | agreement [95% CI] | n |
+|---|---|---|
+| answerable call | 0.97 [0.95, 0.99] | 247 |
+| cited sources contain the answer | 0.91 [0.87, 0.95] | 131 |
+| gold answer is faithful, on answerable rows | 0.90 [0.85, 0.95] | 131 |
+
+Three replies used a value outside the format ("partial" for the answer) and are unscored.
+The auditor flagged 18 labels. I checked each against the corpus and wrote a proposal
+(`reference/label_fix_proposals.json`):
+- **Make unanswerable (5):** #22126, #24620, #56797, #25502, #34993. Tentative or unconfirmed
+  maintainer replies, trackers, or fixes that live only in a comment.
+- **Rewrite the gold answer (9):** drop claims that neither the thread nor the sources make,
+  or fix a misattribution.
+- **Keep (4): the auditor was wrong.** On #26639 and #31679, the fix PRs aren't in the
+  release notes, so "unanswerable" stands. On #22308, the docs page does list the flag; the
+  auditor's excerpt cut it. On #21099, the auditor guessed with no evidence.
+
+**Status: the proposals are pending a human decision.** The page linked in the session is
+the grading desk's "Label fixes" tab. No label has changed. Applying them would mean
+re-scoring every run: offline for the answers, plus judge calls for the edited gold answers.
+
 ## Workflow
 
 ```bash

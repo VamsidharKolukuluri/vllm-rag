@@ -414,26 +414,14 @@ def eval_apply_labels(
         raise typer.Exit(1)
 
 
-@eval_app.command("audit-sample")
-def eval_audit_sample(
-    n: Annotated[int, typer.Option(help="Rows to audit")] = 30,
-    labeller: Annotated[str, typer.Option(help="Whose labels to audit (labelled_by)")] = "claude",
-    config: RagConfigOpt = Path("config/rag.yaml"),
-) -> None:
-    """Write data/eval/audit_sheet.csv: a seeded sample of model labels for a human to check."""
-    import csv
-
-    from .evals.labels import AUDIT_FIELDS, AUDIT_INPUTS, build_audit_sheet, read_sheet
+def _audit_rows(cfg, n: int, labeller: str) -> list[dict[str, str]]:
+    from .evals.labels import build_audit_sheet, read_sheet
     from .ingest.schema import read_jsonl
 
-    cfg = _rag(config)
-    path = cfg.eval_dir / "audit_sheet.csv"
-    if path.exists() and any(any(r.get(c, "").strip() for c in AUDIT_INPUTS) for r in read_sheet(path)):
-        raise typer.BadParameter(f"{path} already has reviewer answers; move it away first")
     titles = {d["metadata"]["path"]: d["title"] for d in read_jsonl(cfg.corpus_dir / "docs.jsonl")}
     for name in ("issues", "discussions", "release_notes"):
         titles |= {r["id"]: r["title"] for r in read_jsonl(cfg.corpus_dir / f"{name}.jsonl")}
-    rows = build_audit_sheet(
+    return build_audit_sheet(
         read_sheet(cfg.eval_dir / "label_sheet.csv"),
         {c["id"]: c for c in read_jsonl(cfg.corpus_dir / "eval_candidates.jsonl")},
         titles,
@@ -441,10 +429,24 @@ def eval_audit_sample(
         cfg.seed,
         labeller,
     )
-    with path.open("w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=AUDIT_FIELDS)
-        w.writeheader()
-        w.writerows(rows)
+
+
+@eval_app.command("audit-sample")
+def eval_audit_sample(
+    n: Annotated[int, typer.Option(help="Rows to audit")] = 30,
+    labeller: Annotated[str, typer.Option(help="Whose labels to audit (labelled_by)")] = "claude",
+    config: RagConfigOpt = Path("config/rag.yaml"),
+) -> None:
+    """Write data/eval/audit_sheet.csv: a seeded sample of model labels for a human to check."""
+    from .evals.judge import write_csv
+    from .evals.labels import AUDIT_FIELDS, AUDIT_INPUTS, read_sheet
+
+    cfg = _rag(config)
+    path = cfg.eval_dir / "audit_sheet.csv"
+    if path.exists() and any(any(r.get(c, "").strip() for c in AUDIT_INPUTS) for r in read_sheet(path)):
+        raise typer.BadParameter(f"{path} already has reviewer answers; move it away first")
+    rows = _audit_rows(cfg, n, labeller)
+    write_csv(path, rows, AUDIT_FIELDS)
     typer.echo(f"wrote {len(rows)} rows to {path}")
 
 
@@ -506,7 +508,12 @@ def ask(
     from .rag.answer import SourceRetriever, answer_question
 
     cfg = _rag(config)
-    a = answer_question(SourceRetriever(cfg), _llm(cfg, offline_llm), question, version)
+    retriever = SourceRetriever(cfg)
+    if cfg.answer.llm_rerank.enabled:
+        from .llm import make_llm
+
+        retriever.selector = make_llm(cfg.answer.llm_rerank.llm, cfg.answer.cache_dir, offline_llm)
+    a = answer_question(retriever, _llm(cfg, offline_llm), question, version)
     typer.echo(f"\nAnswering for vLLM {a.version or '(version not stated)'} [{a.version_source}]\n")
     typer.echo(a.text + "\n")
     shown = a.sources if show_sources else a.cited_sources()
@@ -636,9 +643,10 @@ def eval_export_llm_cache(
         judge = cfg.eval_dir / "answers" / run / "judge.jsonl"
         if judge.exists():  # judge verdicts replay offline too
             keys |= {j["llm"]["cache_key"] for j in read_jsonl(judge) if j.get("llm")}
-    audit = cfg.eval_dir / "audit_llm.jsonl"
-    if audit.exists():  # and the model audit of the labels
-        keys |= {a["llm"]["cache_key"] for a in read_jsonl(audit)}
+        keys |= {r["selection"]["cache_key"] for r in rows if r.get("selection")}  # source selection
+    for audit in ("audit_llm.jsonl", "audit_llm_full.jsonl"):  # and the model audits of the labels
+        if (cfg.eval_dir / audit).exists():
+            keys |= {a["llm"]["cache_key"] for a in read_jsonl(cfg.eval_dir / audit)}
     n = export_responses(cfg.answer.cache_dir, out, keys)
     typer.echo(json.dumps({"runs": runs, "responses": n, "keys": len(keys), "out": str(out)}))
     if n != len(keys):
@@ -660,16 +668,26 @@ def eval_import_llm_cache(
 
 @eval_app.command("audit-llm")
 def eval_audit_llm(
+    full: Annotated[bool, typer.Option(help="Audit every model-labelled row, not the sample")] = False,
     config: RagConfigOpt = Path("config/rag.yaml"),
     offline_llm: OfflineLLMOpt = False,
 ) -> None:
-    """Model audit of the audit sample (not a human audit): writes audit_llm.csv and its score."""
+    """Model audit of the audit sample (not a human audit): writes audit_llm.csv and its score.
+
+    --full audits every model-labelled row instead (audit_full_sheet.csv -> audit_llm_full.*)."""
     from .evals.audit_llm import run_audit_llm
+    from .evals.judge import write_csv
+    from .evals.labels import AUDIT_FIELDS
     from .llm import make_llm
 
     cfg = _rag(config)
     llm = make_llm(cfg.judge.audit_llm, cfg.answer.cache_dir, offline_llm)
-    typer.echo(json.dumps(run_audit_llm(cfg, llm), indent=1))
+    if full:
+        write_csv(cfg.eval_dir / "audit_full_sheet.csv", _audit_rows(cfg, 10**9, "claude"), AUDIT_FIELDS)
+        result = run_audit_llm(cfg, llm, "audit_full_sheet.csv", "audit_llm_full")
+    else:
+        result = run_audit_llm(cfg, llm)
+    typer.echo(json.dumps(result, indent=1))
     typer.echo(f"[llm-cache] {json.dumps(llm.stats)}")
 
 

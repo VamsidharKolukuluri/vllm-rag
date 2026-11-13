@@ -58,3 +58,6 @@ done
 uv run vllm-rag eval audit-llm --offline-llm > /dev/null
 python3 -c 'import json,sys; a,b=(json.load(open(p)) for p in sys.argv[1:]); sys.exit(a!=b)' \
   data/eval/audit_llm_result.json reference/audit_llm_result.json && echo "label audit: matches reference"
+uv run vllm-rag eval audit-llm --full --offline-llm > /dev/null
+python3 -c 'import json,sys; a,b=(json.load(open(p)) for p in sys.argv[1:]); sys.exit(a!=b)' \
+  data/eval/audit_llm_full_result.json reference/audit_llm_full_result.json && echo "full label audit: matches reference"

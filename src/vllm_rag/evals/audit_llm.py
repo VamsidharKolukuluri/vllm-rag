@@ -181,19 +181,21 @@ def audit_row(row: dict[str, str], sources: dict[str, dict[str, Any]], llm: LLM,
     return filled, {"id": row["id"], "parsed": parsed is not None, "raw": resp.text, "llm": llm_meta}
 
 
-def run_audit_llm(cfg: Any, llm: LLM) -> dict[str, Any]:
-    """Audit data/eval/audit_sheet.csv's rows with the model; writes audit_llm.csv and its score."""
+def run_audit_llm(
+    cfg: Any, llm: LLM, sheet: str = "audit_sheet.csv", out: str = "audit_llm"
+) -> dict[str, Any]:
+    """Audit a sheet's rows with the model; writes <out>.csv, <out>.jsonl and <out>_result.json."""
     import json
 
-    rows = read_csv(cfg.eval_dir / "audit_sheet.csv")
+    rows = read_csv(cfg.eval_dir / sheet)
     sources = load_sources(cfg.corpus_dir)
     filled, log = [], []
     for row in rows:
         f, entry = audit_row(row, sources, llm, cfg.judge.audit_llm.max_tokens)
         filled.append(f)
         log.append(entry)
-    write_csv(cfg.eval_dir / "audit_llm.csv", filled, AUDIT_FIELDS)
-    (cfg.eval_dir / "audit_llm.jsonl").write_text("".join(json.dumps(e) + "\n" for e in log))
+    write_csv(cfg.eval_dir / f"{out}.csv", filled, AUDIT_FIELDS)
+    (cfg.eval_dir / f"{out}.jsonl").write_text("".join(json.dumps(e) + "\n" for e in log))
     result = {
         "auditor": llm.identity(),
         "kind": "model audit (not human)",
@@ -203,5 +205,5 @@ def run_audit_llm(cfg: Any, llm: LLM) -> dict[str, Any]:
     # gold answers only feed the metrics on answerable items, so score them there too
     on_y = [r for r in filled if r["model_answerable"].strip().lower() == "y"]
     result["answer_on_answerable"] = score_audit(on_y, cfg.seed)["answer"]
-    (cfg.eval_dir / "audit_llm_result.json").write_text(json.dumps(result, indent=1) + "\n")
+    (cfg.eval_dir / f"{out}_result.json").write_text(json.dumps(result, indent=1) + "\n")
     return result
