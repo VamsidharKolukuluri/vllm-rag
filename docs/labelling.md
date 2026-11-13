@@ -84,6 +84,21 @@ The auditor flagged 18 labels. I checked each against the corpus and wrote a pro
   release notes, so "unanswerable" stands. On #22308, the docs page does list the flag; the
   auditor's excerpt cut it. On #21099, the auditor guessed with no evidence.
 
+**Sensitivity: the conclusions don't depend on these labels.** `bash scripts/label_sensitivity.sh`
+applies all 14 proposed fixes in a scratch copy and re-scores the headline runs (official
+labels untouched; 18 new judge calls, replayable from `reference/llm_responses_sensitivity.jsonl.gz`):
+
+| run | gold in context | judge score | abstention correct |
+|---|---|---|---|
+| ANS-3, Qwen3-4B | 0.522 → 0.519 | 0.265 → 0.267 | 0.536 → 0.524 |
+| ANS-6, Opus | 0.522 → 0.519 | 0.373 → 0.384 | 0.648 → 0.652 |
+| ANS-8, Opus + selection | 0.634 → 0.628 | 0.489 → 0.504 | 0.700 → 0.696 |
+
+Every number moves by at most 0.015, and the decisive comparisons keep CIs that exclude 0
+under the revised labels:
+- ANS-8 vs ANS-6: gold in context +0.108 [+0.05, +0.17], judge +0.120 [+0.07, +0.17];
+- Opus vs the 4B model: judge +0.116 [+0.06, +0.18].
+
 **Status: the proposals are pending a human decision.** The page linked in the session is
 the grading desk's "Label fixes" tab. No label has changed. Applying them would mean
 re-scoring every run: offline for the answers, plus judge calls for the edited gold answers.

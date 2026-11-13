@@ -495,8 +495,9 @@ What this says so far:
   sources and 90% of the scored gold answers. It flagged 18 labels. I checked each against
   the corpus: 4 flags were the auditor's errors, and 14 fixes are proposed in
   `reference/label_fix_proposals.json`, pending a human decision (`eval revise-labels`, then
-  `scripts/rescore_after_relabel.sh`). No vLLM-literate human has audited the labels yet; see
-  [docs/labelling.md](docs/labelling.md).
+  `scripts/rescore_after_relabel.sh`). Applying all 14 in a scratch copy moves every headline
+  number by at most 0.015, and no conclusion changes (`scripts/label_sensitivity.sh`). No
+  vLLM-literate human has audited the labels yet; see [docs/labelling.md](docs/labelling.md).
 - **The judge is spot-checked, not validated.** The planned blind human calibration
   (Cohen's κ ≥ 0.6) wasn't possible without a vLLM-literate grader. A non-expert reviewed the
   judge's verdicts on 30 answers and changed none. Treat judge scores as LLM-judged.
