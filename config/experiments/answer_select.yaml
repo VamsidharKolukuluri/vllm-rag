@@ -1,0 +1,6 @@
+# ANS-7: an LLM picks the 8 sources from a deeper pool (10 docs pages, 10 threads, 20 releases)
+# instead of taking the top 3/3/2. Same answer model and prompt as the default (ANS-3).
+base: ../rag.yaml
+answer:
+  llm_rerank:
+    enabled: true

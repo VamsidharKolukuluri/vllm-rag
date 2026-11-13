@@ -544,6 +544,38 @@ stays the default (free, reproducible offline); Claude is one config switch. The
 sets the next step: **retrieval recall (gold in context: 0.52) is now the binding
 constraint**, not the answer model.
 
+## ANS-7 / ANS-8: an LLM picks the sources from a deeper pool (pre-registered)
+
+**Why:** ANS-6 showed retrieval is now the ceiling. A gold source is among the 8 default
+sources (3 docs, 3 threads, 2 releases) for 52% of answerable questions. Deeper in the same
+BM25 lists it is much more often present (answerable items, docs pages deduped, own thread
+excluded):
+
+| list | @1 | @3 | @5 | @10 | @20 | @30 |
+|---|---|---|---|---|---|---|
+| docs | 0.16 | 0.22 | 0.25 | 0.28 | 0.28 | 0.28 |
+| threads | 0.02 | 0.05 | 0.07 | 0.10 | 0.10 | 0.12 |
+| release notes | 0.27 | 0.37 | 0.41 | 0.52 | 0.62 | 0.66 |
+| any list | 0.42 | 0.54 | 0.62 | 0.76 | 0.84 | 0.90 |
+
+**Change:** `claude-haiku-5-5` sees a pool of 10 docs pages, 10 threads and 20 releases (up to
+40 candidates), each as its title, versions and fix release plus a 600-character excerpt
+(the lines closest to the question). It returns the useful ones, best first
+(`src/vllm_rag/rag/source_select.py`). The context size stays at 8 sources: the selection is
+topped up from the default picks. So the comparison changes which sources the model sees,
+not how many.
+
+**Runs:** ANS-7 = `answer_select` (Qwen3-4B answers) vs ANS-3 (`ans_dedupe`).
+ANS-8 = `answer_claude_select` (Opus answers) vs ANS-6 (`ans_claude`). Both are paired over
+the same 250 questions.
+
+**Decided before running (2026-11-13):**
+- **Primary metric:** gold in context, on answerable items.
+- **Secondary:** the judge score, cited gold, and abstention correctness.
+- **Adopt the selector for the Claude config** if gold in context rises with a CI excluding 0
+  and the judge score doesn't fall (CI upper bound ≥ 0). The local default stays offline;
+  the selector needs the API, so for the 4B model it is reported, not made the default.
+
 ## Phase 3 so far: what the answer experiments say
 
 - **Version metadata is the one prompt change that clearly helps** (ANS-2): it doubles how

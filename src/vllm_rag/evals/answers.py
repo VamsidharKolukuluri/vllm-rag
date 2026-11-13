@@ -117,6 +117,12 @@ def run_answer_eval(cfg: RagConfig, llm: LLM, name: str, limit: int | None = Non
     if limit:
         items = items[:limit]
     retriever = SourceRetriever(cfg)
+    if cfg.answer.llm_rerank.enabled:
+        from ..llm import make_llm
+
+        retriever.selector = make_llm(
+            cfg.answer.llm_rerank.llm, cfg.answer.cache_dir, getattr(llm, "offline", False)
+        )
     rows = []
     for n, item in enumerate(items, start=1):
         a = answer_question(retriever, llm, item["query"], exclude=set(item.get("exclude") or []))
@@ -144,6 +150,7 @@ def run_answer_eval(cfg: RagConfig, llm: LLM, name: str, limit: int | None = Non
                 "citations": a.citations,
                 "sources": [s.record_id for s in a.sources],
                 "llm": a.llm,
+                **({"selection": a.selection} if a.selection else {}),
                 "metrics": score_answer(item, ans),
             }
         )

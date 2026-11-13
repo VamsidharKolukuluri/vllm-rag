@@ -94,6 +94,7 @@ class Answer:
     version: str | None
     version_source: str  # flag | detected | none
     llm: dict[str, Any] = field(default_factory=dict)
+    selection: dict[str, Any] | None = None  # answer.llm_rerank call, when enabled
 
     def cited_sources(self) -> list[Source]:
         by_n = {s.n: s for s in self.sources}
@@ -175,6 +176,8 @@ class SourceRetriever:
             v for c in self.store.chunks if c["source_type"] == "docs" for v in c["versions"]
         }
         self._fixed_in: dict[str, list[str]] | None = None
+        self.selector: LLM | None = None  # set to enable answer.llm_rerank
+        self.last_selection: dict[str, Any] | None = None
 
     @property
     def dense(self) -> DenseIndex:
@@ -227,10 +230,13 @@ class SourceRetriever:
             out[group] = collapse_to_records([i for i, _ in hits], self.store.chunks, k or r.k)
         return out
 
-    def sources(self, query: str, version: str | None, exclude: set[str] | None = None) -> list[Source]:
-        lists = self.ranked_lists(query, version, exclude)
+    def _group(self, i: int) -> str:
+        st = self.store.chunks[i]["source_type"]
+        return next((g for g, types in SOURCE_GROUPS.items() if st in types), "other")
+
+    def _take(self, lists: dict[str, list[int]], per_list: dict[str, int]) -> list[int]:
         picked: list[int] = []
-        for group, n in self.cfg.answer.sources_per_list.items():
+        for group, n in per_list.items():
             taken: list[int] = []
             pages: set[str] = set()
             for i in lists.get(group, []):
@@ -245,6 +251,37 @@ class SourceRetriever:
                 if len(taken) == n:
                     break
             picked += taken
+        return picked
+
+    def sources(self, query: str, version: str | None, exclude: set[str] | None = None) -> list[Source]:
+        rr = self.cfg.answer.llm_rerank
+        per_list = self.cfg.answer.sources_per_list
+        self.last_selection = None
+        if rr.enabled and self.selector is not None:
+            from .source_select import select_sources
+
+            depth = max([*rr.pool.values(), *per_list.values()])
+            lists = self.ranked_lists(query, version, exclude, k=depth)
+            default = self._take(lists, per_list)
+            pool = self._take(lists, rr.pool)
+            chosen, self.last_selection = select_sources(
+                query,
+                version,
+                pool,
+                self.store.chunks,
+                self.fixed_in,
+                self.selector,
+                rr.llm.max_tokens,
+                rr.snippet_chars,
+            )
+            # same context size as the default: top up from the default picks
+            budget = sum(per_list.values())
+            picked = chosen[:budget]
+            picked += [i for i in default if i not in picked][: budget - len(picked)]
+            order = {"docs": 0, "threads": 1, "release_notes": 2}
+            picked.sort(key=lambda i: order.get(self._group(i), 3))  # keep docs-first numbering
+        else:
+            picked = self._take(self.ranked_lists(query, version, exclude), per_list)
         out = []
         for n, i in enumerate(picked, start=1):
             c = self.store.chunks[i]
@@ -298,4 +335,5 @@ def answer_question(
             "cached": resp.cached,
             "cache_key": llm.key(req) if hasattr(llm, "key") else None,
         },
+        selection=retriever.last_selection,
     )

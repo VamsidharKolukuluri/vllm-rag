@@ -414,6 +414,31 @@ def eval_apply_labels(
         raise typer.Exit(1)
 
 
+@eval_app.command("revise-labels")
+def eval_revise_labels(
+    decisions: Annotated[Path, typer.Argument(help="JSON: {id: apply | keep | unsure} from the reviewer")],
+    reviewer: Annotated[str, typer.Option(help="Who approved the fixes (recorded in notes)")],
+    proposals: Annotated[Path, typer.Option(help="Proposed fixes")] = Path(
+        "reference/label_fix_proposals.json"
+    ),
+    config: RagConfigOpt = Path("config/rag.yaml"),
+) -> None:
+    """Apply the label fixes a reviewer approved to data/eval/label_sheet.csv (overwrites the
+    patched fields only). Then run export-labels and import-labels."""
+    from .evals.labels import read_sheet, revise_labels, write_sheet
+
+    cfg = _rag(config)
+    sheet = cfg.eval_dir / "label_sheet.csv"
+    rows = read_sheet(sheet)
+    result = revise_labels(
+        rows, json.loads(proposals.read_text()), json.loads(decisions.read_text()), reviewer
+    )
+    write_sheet(rows, sheet)
+    typer.echo(json.dumps(result, indent=1))
+    if result["unknown_ids"]:
+        raise typer.Exit(1)
+
+
 def _audit_rows(cfg, n: int, labeller: str) -> list[dict[str, str]]:
     from .evals.labels import build_audit_sheet, read_sheet
     from .ingest.schema import read_jsonl

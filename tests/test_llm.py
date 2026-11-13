@@ -70,6 +70,9 @@ class _Stream:
     def __exit__(self, *exc):
         return False
 
+    def __iter__(self):
+        return iter(["event"])
+
     def get_final_message(self):
         return self.msg
 
@@ -143,6 +146,17 @@ def test_claude_gives_up_after_the_retries(monkeypatch):
     _fake_anthropic(monkeypatch, "end_turn", [], failures=[_APIError("down")] * (RETRIES + 1))
     with pytest.raises(_APIError):
         ClaudeLLM(LLMConfig(backend="claude", model="claude-opus-5-5")).complete(REQ)
+
+
+def test_claude_abandons_a_stalled_stream(monkeypatch):
+    from vllm_rag.llm.base import RETRIES
+
+    monkeypatch.setattr("vllm_rag.llm.base.time.sleep", lambda s: None)
+    monkeypatch.setattr("vllm_rag.llm.base.CALL_DEADLINE_S", -1)  # every stream is "too slow"
+    sent = _fake_anthropic(monkeypatch, "end_turn", [_Block("text", "ok")])
+    with pytest.raises(TimeoutError):
+        ClaudeLLM(LLMConfig(backend="claude", model="claude-opus-5-5")).complete(REQ)
+    assert sent["calls"] == RETRIES + 1
 
 
 def test_exported_responses_replay_offline(tmp_path):

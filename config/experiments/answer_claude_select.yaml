@@ -1,0 +1,5 @@
+# ANS-8: ANS-7's source selection with Claude Opus answering (compare with ANS-6).
+base: answer_claude.yaml
+answer:
+  llm_rerank:
+    enabled: true

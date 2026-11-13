@@ -65,6 +65,17 @@ class LLMConfig(BaseModel):
     max_tokens: int = 700
 
 
+class LLMRerankConfig(BaseModel):
+    """LLM source selection from a deeper pool (ANS-7; src/vllm_rag/rag/source_select.py)."""
+
+    enabled: bool = False
+    llm: LLMConfig = LLMConfig(
+        backend="claude", model="claude-haiku-5-5", revision=None, effort=None, max_tokens=4000
+    )
+    pool: dict[str, int] = {"docs": 10, "threads": 10, "release_notes": 20}  # candidates per list
+    snippet_chars: int = 600  # excerpt per candidate, lines nearest the question
+
+
 class AnswerConfig(BaseModel):
     llm: LLMConfig = LLMConfig()
     # versioned: states the user's version, gives each source its versions and fix release,
@@ -75,6 +86,7 @@ class AnswerConfig(BaseModel):
     # sources given to the model from each list (record-level, best chunk per record)
     sources_per_list: dict[str, int] = {"docs": 3, "threads": 3, "release_notes": 2}
     dedupe_docs_pages: bool = False  # one version per docs page among the sources
+    llm_rerank: LLMRerankConfig = LLMRerankConfig()
     cache_dir: Path = Path("data/llm_cache")
 
 

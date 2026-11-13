@@ -159,3 +159,24 @@ def test_parse_versions_accepts_real_vllm_version_shapes():
     specs, errors = parse_versions("0.9.0.1, >=0.10.1.1, 0.6.1.post1, 0.11.0rc2, 0.15.x, all, <0.10.0")
     assert errors == [] and specs[0] == "0.9.0.1"
     assert parse_versions("nightly")[1] and parse_versions("main")[1]
+
+
+def test_revise_labels_applies_only_approved_patches():
+    from vllm_rag.evals.labels import revise_labels
+
+    rows = [
+        {"id": "a", "answerable_y_n": "y", "gold_answer": "old", "gold_sources": "x", "notes": "n1"},
+        {"id": "b", "answerable_y_n": "y", "gold_answer": "keep me", "gold_sources": "y", "notes": ""},
+    ]
+    props = [
+        {"id": "a", "kind": "flip", "patch": {"answerable_y_n": "n", "gold_sources": ""}},
+        {"id": "b", "kind": "edit", "patch": {"gold_answer": "new"}},
+        {"id": "zz", "kind": "edit", "patch": {"gold_answer": "?"}},
+    ]
+    res = revise_labels(rows, props, {"a": "apply", "b": "keep"}, "rev")
+    assert res == {"applied": ["a"], "skipped": ["b"], "unknown_ids": ["zz"]}
+    assert (
+        rows[0]["answerable_y_n"] == "n" and rows[0]["gold_sources"] == "" and rows[0]["gold_answer"] == "old"
+    )
+    assert rows[0]["notes"].startswith("n1 [revised after model audit, approved by rev: flip]")
+    assert rows[1]["gold_answer"] == "keep me"

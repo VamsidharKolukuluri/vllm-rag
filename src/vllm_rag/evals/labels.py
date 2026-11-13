@@ -425,3 +425,29 @@ def apply_labels(
         row.update(new)
         applied += 1
     return {"applied": applied, "unchanged": unchanged, "conflicts": conflicts, "unknown_ids": unknown}
+
+
+def revise_labels(
+    rows: list[dict[str, str]], proposals: list[dict[str, Any]], decisions: dict[str, str], reviewer: str
+) -> dict[str, Any]:
+    """Apply the label fixes a reviewer approved. Unlike apply_labels this overwrites, but only
+    the fields in each approved proposal's `patch`, and it notes the revision in `notes`.
+    `decisions` maps id -> apply | keep | unsure; only "apply" changes a row."""
+    by_id = {r["id"]: r for r in rows}
+    applied, skipped, unknown = [], [], []
+    for prop in proposals:
+        row = by_id.get(prop["id"])
+        if row is None:
+            unknown.append(prop["id"])
+            continue
+        if decisions.get(prop["id"]) != "apply" or not prop.get("patch"):
+            skipped.append(prop["id"])
+            continue
+        for field, value in prop["patch"].items():
+            if field not in LABEL_FIELDS:
+                raise ValueError(f"{prop['id']}: can't patch {field!r}")
+            row[field] = value
+        note = f"[revised after model audit, approved by {reviewer}: {prop['kind']}]"
+        row["notes"] = f"{row.get('notes', '').strip()} {note}".strip()
+        applied.append(prop["id"])
+    return {"applied": applied, "skipped": skipped, "unknown_ids": unknown}

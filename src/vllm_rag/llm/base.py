@@ -164,6 +164,7 @@ class MLXLLM:
 
 
 RETRIES = 4  # transient Claude API failures, with 2/4/8/16 s backoff
+CALL_DEADLINE_S = 300
 
 
 class ClaudeLLM:
@@ -200,8 +201,10 @@ class ClaudeLLM:
             anthropic.InternalServerError,
             anthropic.RateLimitError,
             httpx2.TransportError,
+            TimeoutError,
         )
         for attempt in range(RETRIES + 1):
+            attempt_start = time.perf_counter()
             try:
                 with self._client.beta.messages.stream(
                     model=self.cfg.model,
@@ -212,6 +215,11 @@ class ClaudeLLM:
                     fallbacks="default",
                     **kwargs,
                 ) as stream:
+                    # a stream can stall with the connection open (server pings keep the read
+                    # timeout from firing), so give each call a wall-clock deadline
+                    for _ in stream:
+                        if time.perf_counter() - attempt_start > CALL_DEADLINE_S:
+                            raise TimeoutError(f"no complete response in {CALL_DEADLINE_S}s")
                     msg = stream.get_final_message()
                 break
             except transient as e:
