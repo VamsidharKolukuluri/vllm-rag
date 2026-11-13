@@ -99,9 +99,11 @@ under the revised labels:
 - ANS-8 vs ANS-6: gold in context +0.108 [+0.05, +0.17], judge +0.120 [+0.07, +0.17];
 - Opus vs the 4B model: judge +0.116 [+0.06, +0.18].
 
-**Status: the proposals are pending a human decision.** The page linked in the session is
-the grading desk's "Label fixes" tab. No label has changed. Applying them would mean
-re-scoring every run: offline for the answers, plus judge calls for the edited gold answers.
+**Status: the proposals are pending a human decision; no official label has changed.** To
+apply the approved ones, write `{id: "apply" | "keep"}` to a JSON file and run
+`uv run vllm-rag eval revise-labels decisions.json --reviewer <name>`, then
+`scripts/rescore_after_relabel.sh` (answers replay offline; only edited gold answers need new
+judge calls).
 
 ## Workflow
 

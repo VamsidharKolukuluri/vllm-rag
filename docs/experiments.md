@@ -23,7 +23,7 @@ uv run vllm-rag eval compare <baseline-run> <exp>
 | `docs_link` | 179 | real user questions (issue/discussion bodies) | the docs page a maintainer linked in the answer |
 | `engine_args_version` | 57 | synthetic, templated | the engine-args page *for the version asked about* |
 | `release_lookup` | 150 | synthetic, templated | the release whose notes contain the change |
-| `labelled` | 134 (+116 unanswerable) | real post-cutoff questions, model-labelled, human audit pending | every corpus source a good answer would cite (docs, threads, release notes) |
+| `labelled` | 134 (+116 unanswerable) | real post-cutoff questions, model-labelled, model-audited (human audit pending) | every corpus source a good answer would cite (docs, threads, release notes) |
 
 **Caveat on selection bias.** EXP-0 to EXP-3 were decided on the same items they're
 reported on. Each tested one hypothesis stated in advance rather than sweeping parameters,
@@ -186,7 +186,8 @@ out-of-tree causes. The unanswerable rows are kept for Phase 3 abstention evals.
 How the labels were made, and the caveats that follow:
 - **Who labelled.** Five labelling agents wrote the labels (`labelled_by = claude`).
   These are silver labels, and a human audit of 30 seeded rows is pending
-  (`eval audit-sample`, `eval audit-score`).
+  (`eval audit-sample`, `eval audit-score`). *Update (Phase 3): a second-model audit of all
+  250 labels, with a sensitivity check, is in [labelling.md](labelling.md).*
 - **Independent of the retrievers.** The agents searched the corpus text directly, so
   39 of the 177 gold sources (22%) lie outside the BM25 + dense candidate pool. For 24
   questions, *none* of the gold sources was in the pool.
@@ -339,8 +340,9 @@ uv run vllm-rag eval answers --name <run> --offline-llm   # re-score from data/l
 
 The model is local: Qwen3-4B-Instruct-2507, 4-bit MLX, pinned revision, greedy decoding,
 about 11 s per answer on an M3 Pro. Every call is cached by model identity and prompt hash,
-so a rerun is byte-identical and free. No API key was available for these runs. The same
-experiments on Claude are a config switch (`config/experiments/answer_claude.yaml`).
+so a rerun is byte-identical and free. No API key was available when ANS-1 to ANS-5 ran;
+the Claude runs (ANS-6 onwards) and the judge came later. The same experiments on Claude are
+a config switch (`config/experiments/answer_claude.yaml`).
 
 ## ANS-1: baseline (`ans_base`)
 
