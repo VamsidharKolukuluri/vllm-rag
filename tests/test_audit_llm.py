@@ -74,3 +74,22 @@ def test_audit_row_fills_the_reviewer_columns(tmp_path):
     assert log["parsed"] and log["llm"]["cache_key"]
     bad, log = audit_row(ROW, SOURCES, CachedLLM(FakeAuditor("looks fine"), tmp_path / "b"), 1000)
     assert not log["parsed"] and bad["agree_answerable_y_n"] == ""
+
+
+def test_excerpt_of_one_long_line_is_truncated_not_empty():
+    assert excerpt("x" * 5000, "q", limit=100) == "x" * 100
+
+
+def test_load_sources_picks_the_numerically_newest_docs_version(tmp_path):
+    import json
+
+    from vllm_rag.evals.audit_llm import load_sources
+
+    docs = [
+        {"id": "docs:a@1", "metadata": {"path": "docs/a.md"}, "versions": ["0.32.0"], "body": "new"},
+        {"id": "docs:a@2", "metadata": {"path": "docs/a.md"}, "versions": ["0.9.2"], "body": "old"},
+    ]
+    (tmp_path / "docs.jsonl").write_text("".join(json.dumps(d) + "\n" for d in docs))
+    for name in ("issues", "discussions", "release_notes"):
+        (tmp_path / f"{name}.jsonl").write_text("")
+    assert load_sources(tmp_path)["docs/a.md"]["body"] == "new"

@@ -1,16 +1,76 @@
 # vllm-rag
 
-A version-aware RAG assistant over the [vLLM](https://github.com/vllm-project/vllm) project.
-Built for rigorous evals and reproducible numbers: one command rebuilds the corpus, and a
-manifest of hashes proves you got the same one.
+A version-aware question-answering assistant for [vLLM](https://github.com/vllm-project/vllm),
+built around careful evaluation. It answers real vLLM GitHub issues from vLLM's docs (at every
+pinned release), release notes and past resolved issues. It cites its sources, says which
+release fixes the problem for the user's version, and declines when the sources don't
+contain an answer.
+
+**The problem.** Answers about a fast-moving project are version-specific: a flag, default or
+bug differs between 0.8.5 and 0.10.1. Generic RAG over the latest docs gives the user an
+answer for the wrong version, or invents one. This project measures how often that happens
+and what fixes it.
+
+## Results at a glance
+
+All numbers are on **250 real GitHub issues filed after the corpus cutoff** (a held-out set:
+134 answerable from the corpus, 116 not), with paired bootstrap 95% CIs. Every number
+replays exactly from committed artifacts (`scripts/reproduce.sh`), with no model or API key.
+
+| setup | right source in context | judge score (answerable) | declines unanswerable | declines answerable (wrongly) |
+|---|---|---|---|---|
+| Qwen3-4B, local (ANS-3, default) | 0.52 | 0.26 | 0.21 | 0.18 |
+| Claude Opus 5.5, same sources (ANS-6) | 0.52 | 0.37 | 0.78 | 0.47 |
+| Opus 5.5 + LLM-selected sources (ANS-8, recommended) | **0.63** | **0.49** | 0.71 | 0.31 |
+
+What the experiments showed (details in [docs/experiments.md](docs/experiments.md)):
+- **Structure beats models for retrieval.** Per-source result lists, a docs filter for the
+  user's version and finer chunking of release notes took MRR@10 on the held-out set from
+  0.20 to 0.49. A bigger embedding model, a cross-encoder reranker and fusion weights didn't
+  help significantly.
+- **Version metadata in the prompt doubles correct release naming** (0.18 → 0.38 on the 4B model).
+- **A small local model can't tell answerable from unanswerable questions.** Prompt changes
+  only moved how often it declines, never its accuracy (about 0.55). Opus can tell them apart.
+- **Retrieval recall was then the ceiling.** With no correct source retrieved, both models
+  score about 0.1. A model choosing 8 sources from a 40-candidate pool raised recall from
+  0.52 to 0.63 and the judge score from 0.37 to 0.49 (both CIs exclude 0).
+
+**What makes the numbers trustworthy:**
+- **Paired comparisons**, refused unless the eval items match.
+- **A leakage guard:** a question's own thread is never a source.
+- **Decision rules recorded before each run.** Rejected experiments are kept in the log.
+- **Replayable model calls:** every LLM call is cached by prompt hash and committed, so a
+  reviewer re-scores everything offline.
+- **Stated limits:** the labels are model-made and checked by a second-model audit, the judge
+  is only spot-checked by a non-expert, and both are recorded as such (see Known gaps).
+
+### Example (recorded run, Opus + selected sources)
+
+> **Question** (issue #19173, user on vLLM 0.8.5): *AttributeError: 'PosixPath' object has no
+> attribute 'startswith' when loading a model.*
+>
+> **Answer:** **Upgrade to vLLM v0.10.1 or later.** That release includes "[Bugfix] GGUF: fix
+> AttributeError: 'PosixPath' object has no attribute 'startswith'" (#21579) [7]. Your
+> version, 0.8.5, does not have this fix. […] The fix is listed specifically for **GGUF**
+> model loading [7]. If you aren't loading a GGUF model, the sources don't confirm this fix
+> applies to your case. […]
+>
+> Sources: 8 given (3 docs pages, 3 issues, 2 releases); [7] = release notes v0.10.1, which
+> is the gold source.
+
+And for a question the corpus can't answer (issue #22182, "docs site loads slowly"):
+
+> `INSUFFICIENT_CONTEXT: None of the sources cover how fast the vLLM documentation website
+> loads, so there is no reported cause or fix for the slowdown.`
 
 **Status:**
-- **Phase 1:** corpus ingestion. Done.
-- **Phase 2:** chunking, retrieval and retrieval evals. Done (human audit of labels pending); see
-  [docs/experiments.md](docs/experiments.md) for every measured change.
-- **Phase 3:** the LLM answer layer. Built: cited, version-aware answers that abstain, with
-  deterministic answer evals and replayable model outputs. Runs so far use a local 4B model;
-  the Claude backend is a config switch.
+- **Phase 1, corpus ingestion:** done.
+- **Phase 2, retrieval and its evals:** done.
+- **Phase 3, the answer layer:** done. That covers the answer evals, an LLM judge,
+  model-selected sources and a model audit of the labels.
+- **Open:**
+  - A human decision on 14 label fixes proposed after the audit.
+  - A blind check of the judge by a vLLM-literate grader.
 
 ## Quickstart
 
@@ -300,8 +360,8 @@ uv run vllm-rag eval compare v0_baseline v2   # paired bootstrap deltas between 
 
 Plus **`labelled`**: 250 stratified real questions asked after the eval cutoff (134
 answerable, 116 not). This is the held-out test set. The labels are committed in
-`reference/labels.csv` and record who made each one; the current labels are
-model-generated with a human audit pending. See [docs/labelling.md](docs/labelling.md).
+`reference/labels.csv` and record who made each one. The current labels are model-made,
+and a second-model audit checked all 250 (see Known gaps and [docs/labelling.md](docs/labelling.md)).
 
 Metrics are record-level recall@k and MRR@10 with bootstrap 95% CIs, and comparisons between
 runs are *paired* and refused unless the eval items match. A question's own issue is always
@@ -334,7 +394,8 @@ The biggest wins came from structure, not models:
 uv sync --extra local               # local model via MLX (Apple silicon); or --extra claude
 uv run vllm-rag ask "Why does Qwen2.5-VL crash with --enforce-eager on 0.9.0?" --show-sources
 uv run vllm-rag ask "..." --version 0.10.1                    # answer for a stated version
-uv run vllm-rag ask "..." --config config/experiments/answer_claude.yaml   # Claude (API key or `ant auth login`)
+uv run vllm-rag ask "..." --config config/experiments/answer_claude_select.yaml  # recommended: Claude + source selection
+uv run vllm-rag llm-spend                                     # estimated API spend so far, vs the $50 cap
 ```
 
 **How an answer is built** (`rag/answer.py`)
@@ -346,20 +407,35 @@ uv run vllm-rag ask "..." --config config/experiments/answer_claude.yaml   # Cla
   recommendation when the fix is newer.
 - The model must cite source numbers and reply `INSUFFICIENT_CONTEXT: …` when the sources
   don't answer the question.
+- **Optional source selection** (`rag/source_select.py`, `answer.llm_rerank`):
+  `claude-haiku-5-5` sees about 40 candidates (10 docs pages, 10 threads, 20 releases), each
+  with a short excerpt, and picks the ones likely to hold the fix. The selection is topped up
+  to the same 8 sources. This is ANS-7/8, and it's on in the recommended Claude config.
 
-**LLM backends** (`llm/`). `mlx` runs a pinned Qwen3-4B-Instruct (4-bit) locally with greedy
-decoding. `claude` uses the Anthropic SDK (`claude-opus-5-5`, effort `medium`). Every call
-is cached by model identity and prompt hash in `data/llm_cache/`, and `--offline-llm` turns
-a cache miss into an error instead of a model call.
+**LLM backends** (`llm/`):
+- **`mlx`** runs a pinned Qwen3-4B-Instruct (4-bit) locally with greedy decoding.
+- **`claude`** uses the Anthropic SDK (`claude-opus-5-5`, effort `medium`). Transient
+  failures and stalled streams are retried.
+- **Caching:** every call is cached by model identity and prompt hash in `data/llm_cache/`,
+  and `--offline-llm` turns a cache miss into an error instead of a model call.
+- **Spending cap:** paid calls stop once the estimated spend recorded in the cache reaches
+  `VLLM_RAG_BUDGET_USD` (default $50). Cached responses still replay.
 
-**Answer evals** (`evals/answers.py`) run all 250 labelled questions with deterministic
-checks and no LLM judge: abstention, citation validity, whether a gold source was in context
-and whether it was cited, whether the answer names the gold version, and whether it names a
-version that appears in no source.
+**Answer evals** (`evals/answers.py`) run all 250 labelled questions with deterministic checks:
+- abstention;
+- citation validity;
+- whether a gold source was in context, and whether it was cited;
+- whether the answer names the gold version, and whether it names a version that appears in
+  no source.
+
+**Correctness** comes from an LLM judge (`evals/judge.py`). `claude-sonnet-5-5`, a different
+model from the Opus answerer, grades each answer against the gold answer as correct (1),
+partial (0.5) or incorrect (0). Its rules were fixed before its first output.
 
 ```bash
 uv run vllm-rag eval answers --name ans_base --config config/experiments/answer_base.yaml
 uv run vllm-rag eval compare-answers ans_base ans_dedupe
+uv run vllm-rag eval judge ans_dedupe            # adds judge_score (cached, replayable)
 ```
 
 **Reproducing them without the model.** The model's responses (not the prompts) are
@@ -403,10 +479,16 @@ What this says so far:
 - **`fixed_in` misses one kind of cherry-pick.** Patch-release cherry-picks are matched by
   the PR number in the commit subject (v4). The one known miss is #38083 in v0.18.1, which
   was folded into commits with no PR number.
-- **The `labelled` set is model-labelled** (silver labels; `labelled_by` per row). A model
-  audit by a second Claude model agrees with 93% of answerable calls and 93% of the gold
-  answers that are scored, and flags 3 labels for review. The human audit is still pending;
-  see [docs/labelling.md](docs/labelling.md#label-audit-model-audit-done-human-audit-not-done).
+- **The `labelled` set is model-labelled** (silver labels; `labelled_by` per row). A second
+  Claude model audited all 250 and agrees with 97% of the answerable calls, 91% of the gold
+  sources and 90% of the scored gold answers. It flagged 18 labels. I checked each against
+  the corpus: 4 flags were the auditor's errors, and 14 fixes are proposed in
+  `reference/label_fix_proposals.json`, pending a human decision (`eval revise-labels`, then
+  `scripts/rescore_after_relabel.sh`). No vLLM-literate human has audited the labels yet; see
+  [docs/labelling.md](docs/labelling.md).
+- **The judge is spot-checked, not validated.** The planned blind human calibration
+  (Cohen's κ ≥ 0.6) wasn't possible without a vLLM-literate grader. A non-expert reviewed the
+  judge's verdicts on 30 answers and changed none. Treat judge scores as LLM-judged.
 - **Other build-time generated docs content** (metrics tables, attention-backend priority
   tables) still needs vLLM imported to produce. These blocks appear as
   `_[Build-time generated content omitted: …]_` and are listed in
@@ -435,15 +517,21 @@ src/vllm_rag/ingest/
   eval_pool.py manifest.py schema.py config.py
 src/vllm_rag/rag/            chunking, indexes (BM25/dense/RRF), query cleaning, reranking, build
 src/vllm_rag/rag/answer.py   numbered sources, prompts, citation + abstention parsing
-src/vllm_rag/llm/            LLM backends (MLX, Claude), response cache, export/import
+src/vllm_rag/rag/source_select.py  LLM source selection from a deeper pool (ANS-7/8)
+src/vllm_rag/llm/            LLM backends (MLX, Claude), response cache, export/import, spend cap
 src/vllm_rag/evals/          eval-set derivation, label sheet round trip, metrics + bootstrap,
                              runner, paired compare, answer evals
+  judge.py                   LLM judge, blind grading sheet, Cohen's kappa
+  audit_llm.py               model audit of the labels
 config/rag.yaml              Phase 2/3 config (pinned models, chunk sizes, retrieval, answers)
 config/experiments/          one small YAML diff per experiment (inherits rag.yaml)
 docs/experiments.md          experiment log: hypothesis, change, paired result, decision
-docs/labelling.md            hand-labelling guide for the held-out test set
-reference/                   committed manifests, eval and answer summaries, model responses
-scripts/reproduce.sh         one command: corpus -> index -> evals -> answers -> verify
+docs/labelling.md            labelling guide, provenance, and the label audits
+reference/                   committed manifests, eval/answer/audit summaries, model responses,
+                             proposed label fixes
+scripts/reproduce.sh         one command: corpus -> index -> evals -> answers -> judge -> audit -> verify
+scripts/claude_runs.sh       the paid Claude steps, with the API key entered at a hidden prompt
+scripts/rescore_after_relabel.sh  re-score every run after approved label fixes
 tests/                       pytest, mocked transport + fixtures, no network
 ```
 

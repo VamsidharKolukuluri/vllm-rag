@@ -576,6 +576,35 @@ the same 250 questions.
   and the judge score doesn't fall (CI upper bound ≥ 0). The local default stays offline;
   the selector needs the API, so for the 4B model it is reported, not made the default.
 
+### ANS-8 result: Opus with LLM-selected sources (`ans_claude_select` vs `ans_claude`)
+
+Paired, n = 250 (134 answerable):
+
+| metric | ANS-6 | ANS-8 | Δ [95% CI] |
+|---|---|---|---|
+| **gold in context** (primary) | 0.52 | 0.63 | **+0.112 [+0.05, +0.18]** |
+| LLM judge, on answerable | 0.37 | 0.49 | **+0.116 [+0.07, +0.17]** |
+| cited a gold source | 0.42 | 0.53 | **+0.112 [+0.05, +0.17]** |
+| names the gold version | 0.45 | 0.59 | **+0.143 [+0.07, +0.22]** |
+| abstention correct (all) | 0.65 | 0.70 | **+0.052 [+0.01, +0.10]** |
+| abstained, on answerable (false abstain) | 0.47 | 0.31 | **−0.164 [−0.24, −0.10]** |
+| abstained, on unanswerable (recall) | 0.78 | 0.71 | **−0.078 [−0.13, −0.03]** |
+
+**How it helps:** the selector put a gold source into the context on 17 answerable questions
+and removed one on 2. Every selector reply parsed. It picked 3.9 of about 37 candidates on
+average; the rest of the 8 slots were topped up from the default picks. With better
+sources, Opus declines far fewer answerable questions. It also declines somewhat fewer
+unanswerable ones, the price of seeing more plausible-looking sources.
+
+**Decision (pre-registered rule): adopt for the Claude config.** Gold in context rose with a
+CI excluding 0, and the judge score rose too. The recommended Claude setup is now
+`config/experiments/answer_claude_select.yaml`. `answer_claude.yaml` stays unchanged so
+ANS-6 still replays.
+
+**Caveat:** without a detected version, docs pages exist once per version, so the 20 docs
+records retrieved may hold fewer than 10 distinct pages. The docs part of the pool can be
+smaller than configured; the mean pool was 37.4 of 40.
+
 ## Phase 3 so far: what the answer experiments say
 
 - **Version metadata is the one prompt change that clearly helps** (ANS-2): it doubles how

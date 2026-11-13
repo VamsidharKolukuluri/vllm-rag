@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from ..ingest.schema import read_jsonl
+from ..ingest.versions import version_key
 from ..llm import LLM, LLMRequest
 from .judge import read_csv, write_csv
 from .labels import AUDIT_FIELDS, score_audit
@@ -96,6 +97,8 @@ def excerpt(body: str, query: str, limit: int = MAX_SOURCE_CHARS) -> str:
                 size += len(lines[j]) + 1
         if size >= limit * 0.9:
             break
+    if not keep:  # every line is longer than the limit
+        return body[:limit]
     out, prev = [], -2
     for i in sorted(keep):
         if i != prev + 1:
@@ -113,7 +116,7 @@ def load_sources(corpus_dir: Path) -> dict[str, dict[str, Any]]:
             by_token[r["id"]] = r
     for r in read_jsonl(corpus_dir / "docs.jsonl"):
         path = r["metadata"]["path"]
-        newest = max(r["versions"], key=lambda v: tuple(int(x) for x in re.findall(r"\d+", v)))
+        newest = max(version_key(v) for v in r["versions"])  # numeric: 0.32.0 is newer than 0.9.2
         old = by_token.get(path)
         if old is None or newest >= old["_newest"]:
             by_token[path] = {**r, "_newest": newest}
