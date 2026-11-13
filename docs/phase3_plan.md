@@ -1,10 +1,16 @@
 # Phase 3 plan: the answer layer
 
-**Status (2026-11-12).** Option C is built: one LLM interface with a local MLX backend and a
-Claude backend. No `ANTHROPIC_API_KEY` was available, so the first answer evals run on the
-local model (Qwen3-4B-Instruct-2507, 4-bit, pinned revision). Steps 1 and 3 below are done,
-step 2 is done except the LLM judge, and step 4 has five experiments done (ANS-1..5 in
-`docs/experiments.md`). The rest of this file is the original proposal.
+**Status (2026-11-13): Phase 3 is complete.** Option C is built: one LLM interface with a
+local MLX backend (Qwen3-4B, pinned) and a Claude backend.
+- **All five steps are done.** Steps 1–3 cover the interface and cache, the answer evals plus
+  an LLM judge, and the version-aware rules. Step 4 has eight experiments (ANS-1..8 in
+  `docs/experiments.md`). Step 5 is the README summary with a recorded example.
+- **The recommended setup is Opus 5.5 with LLM source selection** (ANS-8).
+- **Two things are open, both needing a human:**
+  - decisions on the 14 label fixes proposed after the model audit;
+  - a blind judge check by a vLLM-literate grader.
+
+The rest of this file is the original proposal.
 
 **Goal:** turn retrieval into cited, version-aware answers, and measure answer quality as
 rigorously as retrieval: paired comparisons with CIs, a held-out set, and every number
