@@ -12,6 +12,7 @@ import gzip
 import hashlib
 import json
 import logging
+import os
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -51,12 +52,59 @@ class CacheMiss(RuntimeError):
     pass
 
 
+# Claude list prices, USD per million tokens (input, output). Output includes thinking.
+PRICES = {"opus-5-5": (4.0, 20.0), "sonnet-5-5": (2.0, 10.0), "haiku-5-5": (0.10, 0.50)}
+BUDGET_USD = float(os.environ.get("VLLM_RAG_BUDGET_USD", "50"))
+
+
+class BudgetExceeded(RuntimeError):
+    pass
+
+
+def response_cost(resp: dict[str, Any]) -> float:
+    """Estimated USD for one cached Claude response (0 for local models and unknown ones)."""
+    price = next((p for k, p in PRICES.items() if k in (resp.get("model") or "")), None)
+    u = resp.get("usage") or {}
+    return (
+        (u.get("input_tokens", 0) * price[0] + u.get("output_tokens", 0) * price[1]) / 1e6 if price else 0.0
+    )
+
+
+def spend_by_model(cache_dir: Path) -> dict[str, dict[str, float]]:
+    """Calls, tokens and estimated USD per model, from every response in the cache."""
+    out: dict[str, dict[str, float]] = {}
+    for path in cache_dir.glob("*/*.json"):
+        resp = json.loads(path.read_text())["response"]
+        row = out.setdefault(
+            resp.get("model") or "?", {"calls": 0, "input_tokens": 0, "output_tokens": 0, "usd": 0.0}
+        )
+        u = resp.get("usage") or {}
+        row["calls"] += 1
+        row["input_tokens"] += u.get("input_tokens", 0)
+        row["output_tokens"] += u.get("output_tokens", 0)
+        row["usd"] += response_cost(resp)
+    return out
+
+
 class CachedLLM:
     def __init__(self, inner: LLM, cache_dir: Path, offline: bool = False) -> None:
         self.inner = inner
         self.cache_dir = cache_dir
         self.offline = offline
         self.stats = {"hits": 0, "misses": 0}
+        self._spent: float | None = None  # paid backends: total so far, from the cache
+
+    def _check_budget(self) -> None:
+        """Refuse a paid call once the cache's recorded spend reaches BUDGET_USD."""
+        if self.inner.identity().get("backend") != "claude":
+            return
+        if self._spent is None:
+            self._spent = sum(r["usd"] for r in spend_by_model(self.cache_dir).values())
+        if self._spent >= BUDGET_USD:
+            raise BudgetExceeded(
+                f"estimated API spend ${self._spent:.2f} has reached the ${BUDGET_USD:.0f} budget "
+                "(VLLM_RAG_BUDGET_USD); cached responses still replay"
+            )
 
     def identity(self) -> dict[str, Any]:
         return self.inner.identity()
@@ -75,8 +123,11 @@ class CachedLLM:
             return resp
         if self.offline:
             raise CacheMiss(f"no cached response for {key} and offline mode is on")
+        self._check_budget()
         self.stats["misses"] += 1
         resp = self.inner.complete(req)
+        if self._spent is not None:
+            self._spent += response_cost(asdict(resp))
         path.parent.mkdir(parents=True, exist_ok=True)
         record = {"llm": self.inner.identity(), "request": asdict(req), "response": asdict(resp)}
         tmp = path.with_suffix(".tmp")

@@ -678,6 +678,19 @@ def eval_export_llm_cache(
         raise typer.Exit(1)
 
 
+@app.command("llm-spend")
+def llm_spend(config: RagConfigOpt = Path("config/rag.yaml")) -> None:
+    """Estimated Claude API spend recorded in the response cache, against the budget."""
+    from .llm.base import BUDGET_USD, spend_by_model
+
+    rows = spend_by_model(_rag(config).answer.cache_dir)
+    total = sum(r["usd"] for r in rows.values())
+    for model, r in sorted(rows.items()):
+        if r["usd"]:
+            typer.echo(f"{model:24} {int(r['calls']):5} calls  ${r['usd']:.2f}")
+    typer.echo(f"total ${total:.2f} of ${BUDGET_USD:.0f} (VLLM_RAG_BUDGET_USD)")
+
+
 @eval_app.command("import-llm-cache")
 def eval_import_llm_cache(
     src: Annotated[Path, typer.Argument(help="Exported responses")] = Path(

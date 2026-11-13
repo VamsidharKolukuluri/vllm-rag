@@ -173,3 +173,32 @@ def test_exported_responses_replay_offline(tmp_path):
     import gzip
 
     assert b"q1" not in gzip.decompress(exported).replace(b"answer to q1", b"")  # no prompts
+
+
+class FakePaid(FakeLLM):
+    def identity(self):
+        return {"backend": "claude", "model": "claude-opus-5-5"}
+
+    def complete(self, req):
+        self.calls += 1
+        return LLMResponse(
+            text="x",
+            model="claude-opus-5-5",
+            stop_reason="end_turn",
+            usage={"input_tokens": 1_000_000, "output_tokens": 0},
+        )
+
+
+def test_budget_stops_paid_calls_but_not_replays(tmp_path, monkeypatch):
+    from vllm_rag.llm import BudgetExceeded
+
+    monkeypatch.setattr("vllm_rag.llm.base.BUDGET_USD", 5.0)
+    inner = FakePaid()
+    llm = CachedLLM(inner, tmp_path)
+    llm.complete(REQ)  # $4 recorded
+    llm.complete(LLMRequest(system="s", user="q2", max_tokens=100))  # $8: over after this
+    with pytest.raises(BudgetExceeded):
+        llm.complete(LLMRequest(system="s", user="q3", max_tokens=100))
+    assert llm.complete(REQ).cached and inner.calls == 2  # replays still work
+    with pytest.raises(BudgetExceeded):  # a new process sees the same spend
+        CachedLLM(FakePaid(), tmp_path).complete(LLMRequest(system="s", user="q4", max_tokens=100))
