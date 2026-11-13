@@ -549,6 +549,8 @@ tests/                       pytest, mocked transport + fixtures, no network
 
 ## License and attribution
 
+vllm-rag's own code is licensed under the [Apache License 2.0](LICENSE).
+
 This project ingests content from [vLLM](https://github.com/vllm-project/vllm), which is
 © the vLLM contributors and licensed under the
 [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). Rendered docs and
