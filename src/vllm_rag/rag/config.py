@@ -97,6 +97,7 @@ class AnswerConfig(BaseModel):
     dedupe_docs_pages: bool = False  # one version per docs page among the sources
     llm_rerank: LLMRerankConfig = LLMRerankConfig()
     query_rewrite: QueryRewriteConfig = QueryRewriteConfig()
+    release_bullets: int = 0  # ANS-10: show a release as its top-n bullets (0 = best chunk)
     cache_dir: Path = Path("data/llm_cache")
 
 

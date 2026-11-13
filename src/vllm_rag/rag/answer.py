@@ -180,6 +180,7 @@ class SourceRetriever:
         self.selector: LLM | None = None  # set to enable answer.llm_rerank
         self.last_selection: dict[str, Any] | None = None
         self.rewriter: LLM | None = None  # set to enable answer.query_rewrite
+        self._release_view = None
         self.last_rewrite: dict[str, Any] | None = None
 
     @property
@@ -241,6 +242,23 @@ class SourceRetriever:
             out[group] = collapse_to_records([i for i, _ in hits], self.store.chunks, k or r.k)
         return out
 
+    def text_of(self, i: int, query: str) -> str:
+        """What a source shows: its chunk, or for a release with answer.release_bullets set,
+        the release's best-matching bullets (ANS-10)."""
+        c = self.store.chunks[i]
+        n = self.cfg.answer.release_bullets
+        if n and c["source_type"] == "release_notes":
+            if self._release_view is None:
+                from .release_view import ReleaseBullets
+
+                self._release_view = ReleaseBullets(self.cfg.corpus_dir)
+            view = self._release_view.view(
+                c["record_id"], preprocess_query(query, self.cfg.retrieval.query_mode), n
+            )
+            if view:
+                return view
+        return c["text"]
+
     def _group(self, i: int) -> str:
         st = self.store.chunks[i]["source_type"]
         return next((g for g, types in SOURCE_GROUPS.items() if st in types), "other")
@@ -291,6 +309,7 @@ class SourceRetriever:
                 self.selector,
                 rr.llm.max_tokens,
                 rr.snippet_chars,
+                text_of=lambda i: self.text_of(i, query),
             )
             # same context size as the default: top up from the default picks
             budget = sum(per_list.values())
@@ -314,7 +333,7 @@ class SourceRetriever:
                     path=c.get("path"),
                     versions=c["versions"],
                     fixed_in=self.fixed_in(c["record_id"]),
-                    text=c["text"],
+                    text=self.text_of(i, query),
                 )
             )
         return out

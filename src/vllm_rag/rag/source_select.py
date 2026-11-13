@@ -52,7 +52,12 @@ def parse_selection(text: str, n_candidates: int) -> list[int] | None:
 
 
 def candidate_block(
-    k: int, chunk: dict[str, Any], query: str, snippet_chars: int, fixed_in: list[str]
+    k: int,
+    chunk: dict[str, Any],
+    query: str,
+    snippet_chars: int,
+    fixed_in: list[str],
+    text: str | None = None,
 ) -> str:
     kind = {"docs": "docs", "release_notes": "release notes"}.get(chunk["source_type"], "thread")
     head = f"[{k}] ({kind}) {chunk['title']}"
@@ -60,7 +65,7 @@ def candidate_block(
         head += f" — docs for {chunk['versions'][0]}–{chunk['versions'][-1]}"
     if fixed_in:
         head += f" — fixed in {', '.join(fixed_in)}"
-    return f"{head}\n{excerpt(chunk['text'], query, snippet_chars)}"
+    return f"{head}\n{excerpt(chunk['text'] if text is None else text, query, snippet_chars)}"
 
 
 def select_prompt(question: str, version: str | None, blocks: list[str]) -> str:
@@ -79,10 +84,18 @@ def select_sources(
     llm: LLM,
     max_tokens: int,
     snippet_chars: int,
+    text_of: Any = None,
 ) -> tuple[list[int], dict[str, Any]]:
     """Chunk indices from `pool` the model selected, best first, and the call's metadata."""
     blocks = [
-        candidate_block(k, chunks[i], question, snippet_chars, fixed_in(chunks[i]["record_id"]))
+        candidate_block(
+            k,
+            chunks[i],
+            question,
+            snippet_chars,
+            fixed_in(chunks[i]["record_id"]),
+            text_of(i) if text_of else None,
+        )
         for k, i in enumerate(pool, start=1)
     ]
     req = LLMRequest(

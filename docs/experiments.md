@@ -697,6 +697,33 @@ query alone doesn't change either. Releases chunked per bullet, with the PR titl
 field, or an index of release-note entries keyed by PR, are the more promising next steps.
 Both are indexing changes, not prompt changes.
 
+## ANS-10: show a release's best-matching bullets, not its best chunk (pre-registered, 2026-11-13)
+
+**Why:** ANS-9 showed the gold PR is always somewhere in the gold release, but the 128-token
+chunk shown for it holds the fix for only 51 of the 87 gold releases in ANS-8's pools. An
+offline test, with no model calls, splits each release into bullets (prefixed by their section
+heading) and ranks them by BM25 against the cleaned question, within that release only:
+
+| view of a release | holds the gold PR | mean length |
+|---|---|---|
+| best 128-token chunk (now) | 51 / 87 | 283 chars |
+| top-3 bullets | **69 / 87** | 610 chars |
+| top-5 bullets | 69 / 87 | 1,081 chars |
+| top-8 bullets | 73 / 87 | 1,712 chars |
+
+**Change:** wherever a release-notes source appears, it shows its top 3 bullets instead of its
+best chunk: in the selector's candidate list and in the answer model's numbered sources
+(`answer.release_bullets: 3`). Which releases are retrieved doesn't change.
+**Confound, stated:** release sources get about 2× longer, roughly +650 characters of context
+per answer with 2 release sources.
+
+**Run:** ANS-10 = `answer_claude_bullets` (ANS-8 + release bullets) vs ANS-8, paired, n = 250.
+
+**Rule, fixed before running:**
+- **Adopt** if the judge score rises with a CI excluding 0; or if "cited a gold source"
+  rises with a CI excluding 0 and the judge doesn't fall (CI upper bound ≥ 0).
+- **Otherwise** report and keep ANS-8.
+
 ## Phase 3 so far: what the answer experiments say
 
 - **Version metadata is the one prompt change that clearly helps** (ANS-2): it doubles how

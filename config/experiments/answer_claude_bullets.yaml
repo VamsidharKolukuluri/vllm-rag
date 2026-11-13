@@ -1,0 +1,5 @@
+# ANS-10: ANS-8 (Opus + LLM source selection) with each release-notes source shown as its
+# 3 best-matching bullets instead of its best 128-token chunk.
+base: answer_claude_select.yaml
+answer:
+  release_bullets: 3
