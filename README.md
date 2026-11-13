@@ -33,7 +33,9 @@ What the experiments showed (details in [docs/experiments.md](docs/experiments.m
   only moved how often it declines, never its accuracy (about 0.55). Opus can tell them apart.
 - **Retrieval recall was then the ceiling.** With no correct source retrieved, both models
   score about 0.1. A model choosing 8 sources from a 40-candidate pool raised recall from
-  0.52 to 0.63 and the judge score from 0.37 to 0.49 (both CIs exclude 0).
+  0.52 to 0.63 and the judge score from 0.37 to 0.49 (both CIs exclude 0). A code review found
+  the baseline sometimes got 7 sources instead of 8; against a size-matched control (ANS-8b)
+  the gain is unchanged (+0.112 on both).
 - **Not everything works, and the failures are logged.** More sources for the small model
   (ANS-4), a stricter abstention prompt (ANS-5) and a release-note-style query rewrite
   (ANS-9, +0.015 recall, n.s.) were measured and rejected. Showing a release as its
@@ -465,6 +467,7 @@ retrieval and prompt; ANS-7/8 add LLM source selection to each. "Judge" is the L
 | ANS-5 stricter abstention rule | 0.53 | 0.30 | 0.27 | 0.49 | 0.28 | 0.39 | 0.25 | rejected |
 | ANS-6 Claude Opus 5.5 as the answerer | 0.65 | 0.78 | 0.47 | 0.52 | 0.42 | 0.45 | 0.37 | measured |
 | ANS-7 4B + LLM-selected sources | 0.58 | 0.18 | 0.08 | 0.63 | 0.37 | 0.46 | 0.31 | reported (needs API) |
+| ANS-8b control: ANS-6 with every item filled to 8 sources | 0.65 | 0.78 | 0.46 | 0.52 | 0.42 | 0.45 | 0.38 | control |
 | ANS-8 Opus + LLM-selected sources | 0.70 | 0.71 | 0.31 | 0.63 | 0.53 | 0.59 | 0.49 | adopted for Claude |
 | ANS-10 ANS-8 + release shown as top-3 bullets | 0.71 | 0.72 | 0.29 | 0.63 | 0.57 | 0.62 | 0.54 | not adopted (judge CI touches 0) |
 

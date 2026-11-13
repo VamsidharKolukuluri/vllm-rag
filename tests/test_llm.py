@@ -193,6 +193,7 @@ def test_budget_stops_paid_calls_but_not_replays(tmp_path, monkeypatch):
     from vllm_rag.llm import BudgetExceeded
 
     monkeypatch.setattr("vllm_rag.llm.base.BUDGET_USD", 5.0)
+    monkeypatch.setattr("vllm_rag.llm.base._SPENT", {})
     inner = FakePaid()
     llm = CachedLLM(inner, tmp_path)
     llm.complete(REQ)  # $4 recorded
@@ -200,5 +201,22 @@ def test_budget_stops_paid_calls_but_not_replays(tmp_path, monkeypatch):
     with pytest.raises(BudgetExceeded):
         llm.complete(LLMRequest(system="s", user="q3", max_tokens=100))
     assert llm.complete(REQ).cached and inner.calls == 2  # replays still work
-    with pytest.raises(BudgetExceeded):  # a new process sees the same spend
+    with pytest.raises(BudgetExceeded):  # a new instance sees the same spend
         CachedLLM(FakePaid(), tmp_path).complete(LLMRequest(system="s", user="q4", max_tokens=100))
+    monkeypatch.setattr("vllm_rag.llm.base._SPENT", {})
+    with pytest.raises(BudgetExceeded):  # and so does a fresh process, from the cache on disk
+        CachedLLM(FakePaid(), tmp_path).complete(LLMRequest(system="s", user="q5", max_tokens=100))
+
+
+def test_budget_is_shared_by_several_models_in_one_run(tmp_path, monkeypatch):
+    from vllm_rag.llm import BudgetExceeded
+
+    monkeypatch.setattr("vllm_rag.llm.base.BUDGET_USD", 5.0)
+    monkeypatch.setattr("vllm_rag.llm.base._SPENT", {})
+    a, b, c = (CachedLLM(FakePaid(), tmp_path) for _ in range(3))
+    for llm in (a, b, c):  # each primes its view before anyone spends
+        llm._check_budget()
+    a.complete(LLMRequest(system="s", user="1", max_tokens=1))  # $4
+    b.complete(LLMRequest(system="s", user="2", max_tokens=1))  # $8: now over
+    with pytest.raises(BudgetExceeded):
+        c.complete(LLMRequest(system="s", user="3", max_tokens=1))

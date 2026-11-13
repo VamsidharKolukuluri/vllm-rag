@@ -604,6 +604,11 @@ def eval_judge(
     summary = run_judge(cfg, llm, name)
     typer.echo(json.dumps({"judge": summary["judge"], "judge_score": summary["results"].get("judge_score")}))
     typer.echo(f"[llm-cache] {json.dumps(llm.stats)}")
+    if summary["judge"]["unparsed"]:
+        # an unparsed verdict has no score and drops out of judge_score's mean, which would
+        # bias it; fail so it gets looked at (judge.jsonl keeps the raw reply)
+        typer.echo(f"{summary['judge']['unparsed']} verdicts didn't parse; see judge.jsonl", err=True)
+        raise typer.Exit(1)
 
 
 @eval_app.command("judge-sheet")

@@ -564,8 +564,9 @@ excluded):
 40 candidates), each as its title, versions and fix release plus a 600-character excerpt
 (the lines closest to the question). It returns the useful ones, best first
 (`src/vllm_rag/rag/source_select.py`). The context size stays at 8 sources: the selection is
-topped up from the default picks. So the comparison changes which sources the model sees,
-not how many.
+topped up from the default picks. *(Correction, ANS-8b: the default path itself gets only 7
+sources on 29 of 250 items, so this wasn't fully size-matched. The matched control is
+ANS-8b, and the result holds.)*
 
 **Runs:** ANS-7 = `answer_select` (Qwen3-4B answers) vs ANS-3 (`ans_dedupe`).
 ANS-8 = `answer_claude_select` (Opus answers) vs ANS-6 (`ans_claude`). Both are paired over
@@ -743,6 +744,43 @@ promising direction measured but not adopted: every point estimate moves the rig
 the mechanism is verified offline (the fix line is shown for 69 instead of 51 of 87 gold
 releases). A larger answer set would settle it. The code stays behind
 `answer.release_bullets` (0 = off).
+
+## ANS-8b: a context-size-matched control for ANS-8 (found in code review; pre-registered)
+
+**The problem.** An independent code review found that the ANS-8 comparison wasn't fully
+size-matched, contrary to what ANS-7/8 state.
+- **The default path gets fewer sources sometimes.** It takes `retrieval.k` = 10 records per
+  list, then dedupes docs pages. When those 10 docs records cover only 2 distinct pages
+  (several versions of the same pages), the item gets 7 sources.
+- **That happens on 29 of 250 items** (17 answerable) in ANS-3 and ANS-6.
+- **The selection path always reaches 8,** because it tops up from 20-deep lists.
+- So part of ANS-8's gain could be a third docs slot on those items.
+
+**Control:** `answer_claude_fill`, the ANS-6 setup with each list filled from the same
+20-deep lists (`answer.fill_from_pool_depth`). Every item gets 8 sources, and the other 221
+items' prompts are unchanged. ANS-8 is re-tested against this control.
+
+**Rule, the same as ANS-8's:** ANS-8 stays adopted if gold in context rises with a CI excluding
+0 and the judge doesn't fall, or if the judge rises with a CI excluding 0. Otherwise it is
+downgraded to "measured".
+
+### ANS-8b result: the gain is from selection, not the extra slot; ANS-8 stays adopted
+
+The control changed 27 of 250 prompts. Against ANS-6 it moves almost nothing: gold in context
++0.000 and judge +0.004 [−0.01, +0.02]. The third docs slot on the short items held no gold
+source. ANS-8 vs the size-matched control (paired, n = 250, 134 answerable):
+
+| metric | control (ANS-8b) | ANS-8 | Δ [95% CI] |
+|---|---|---|---|
+| gold in context | 0.522 | 0.634 | **+0.112 [+0.05, +0.18]** |
+| LLM judge, on answerable | 0.377 | 0.489 | **+0.112 [+0.06, +0.16]** |
+| cited a gold source | 0.418 | 0.530 | **+0.112 [+0.05, +0.17]** |
+| abstention correct (all) | 0.652 | 0.700 | **+0.048 [+0.00, +0.09]** |
+
+**Decision: ANS-8 stays adopted.** The selection effect is unchanged against the matched
+control. The ANS-7/8 claim that the comparison "changes which sources are shown, not how
+many" was wrong for 29 items in the baseline; it is corrected here and in
+`rag/source_select.py`.
 
 ## Phase 3 so far: what the answer experiments say
 

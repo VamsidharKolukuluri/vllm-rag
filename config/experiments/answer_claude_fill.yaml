@@ -1,0 +1,5 @@
+# ANS-8b: the context-size-matched control for ANS-8. Opus, default top-3/3/2 sources, but each
+# list is filled from the same 20-record-deep lists the selector uses, so every item gets 8.
+base: answer_claude.yaml
+answer:
+  fill_from_pool_depth: true

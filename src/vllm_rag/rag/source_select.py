@@ -5,8 +5,10 @@ is among those 8 for 52% of answerable questions, but among the top 10 of some l
 and the top 30 for 90% (docs/experiments.md, ANS-7). Not the Phase 2 cross-encoder (rerank.py). So the selector shows a model a deeper
 pool (`answer.llm_rerank.pool` per list), with a short excerpt of each candidate, and asks
 for the ones most likely to hold the resolution. The context size stays the same: the
-selection is topped up to the default source count from the default picks, so a comparison
-with the baseline changes which sources are shown, not how many.
+selection is topped up to the default source count from the default picks taken from the
+same deep lists, so it always shows sum(sources_per_list) sources. The plain default can
+show fewer (29 of 250 items get 7, too few distinct docs pages in the top 10 records); the
+size-matched control is `answer.fill_from_pool_depth` (ANS-8b).
 """
 
 from __future__ import annotations

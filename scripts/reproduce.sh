@@ -11,6 +11,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Exit non-zero unless two JSON files are equal. (A `check && echo` list doesn't stop `set -e`.)
+same_json() {
+  if ! python3 -c 'import json,sys; a,b=(json.load(open(p)) for p in sys.argv[1:3]); sys.exit(a!=b)' "$1" "$2"; then
+    echo "MISMATCH: $1 differs from $2" >&2
+    exit 1
+  fi
+  echo "$3"
+}
+
 uv sync --frozen
 if [[ "${OFFLINE:-0}" == "1" ]]; then
   uv run vllm-rag ingest --offline all
@@ -46,7 +55,8 @@ uv run vllm-rag eval import-llm-cache reference/llm_responses.jsonl.gz
 for run in ans_base:experiments/answer_base ans_naive:experiments/answer_naive ans_dedupe:rag \
            ans_wide:experiments/answer_wide ans_strict:experiments/answer_strict \
            ans_claude:experiments/answer_claude ans_claude_select:experiments/answer_claude_select \
-           ans_select:experiments/answer_select ans_claude_bullets:experiments/answer_claude_bullets; do
+           ans_select:experiments/answer_select ans_claude_bullets:experiments/answer_claude_bullets \
+           ans_claude_fill:experiments/answer_claude_fill; do
   name=${run%%:*}
   uv run vllm-rag eval answers --name "repro_$name" --config "config/${run#*:}.yaml" --offline-llm > /dev/null
   uv run vllm-rag eval judge "repro_$name" --offline-llm > /dev/null   # judge verdicts replay too
@@ -57,13 +67,10 @@ done
 # rebuild the sample, replay the auditor's responses, and compare the agreement rates.
 [ -f data/eval/audit_sheet.csv ] || uv run vllm-rag eval audit-sample --n 30 > /dev/null
 uv run vllm-rag eval audit-llm --offline-llm > /dev/null
-python3 -c 'import json,sys; a,b=(json.load(open(p)) for p in sys.argv[1:]); sys.exit(a!=b)' \
-  data/eval/audit_llm_result.json reference/audit_llm_result.json && echo "label audit: matches reference"
+same_json data/eval/audit_llm_result.json reference/audit_llm_result.json "label audit: matches reference"
 uv run vllm-rag eval audit-llm --full --offline-llm > /dev/null
-python3 -c 'import json,sys; a,b=(json.load(open(p)) for p in sys.argv[1:]); sys.exit(a!=b)' \
-  data/eval/audit_llm_full_result.json reference/audit_llm_full_result.json && echo "full label audit: matches reference"
+same_json data/eval/audit_llm_full_result.json reference/audit_llm_full_result.json "full label audit: matches reference"
 
 # ANS-9 stage 1 (query rewrite, retrieval only): replay the rewrites and compare.
 uv run vllm-rag eval rewrite-retrieval --offline-llm > /dev/null
-python3 -c 'import json,sys; a,b=(json.load(open(p)) for p in sys.argv[1:]); sys.exit(a!=b)' \
-  data/eval/rewrite_retrieval_result.json reference/rewrite_retrieval_result.json && echo "ANS-9 stage 1: matches reference"
+same_json data/eval/rewrite_retrieval_result.json reference/rewrite_retrieval_result.json "ANS-9 stage 1: matches reference"

@@ -98,6 +98,9 @@ class AnswerConfig(BaseModel):
     llm_rerank: LLMRerankConfig = LLMRerankConfig()
     query_rewrite: QueryRewriteConfig = QueryRewriteConfig()
     release_bullets: int = 0  # ANS-10: show a release as its top-n bullets (0 = best chunk)
+    # fill each list's slots from the same deeper lists source selection uses, so a baseline
+    # always gets sum(sources_per_list) sources (the context-size-matched control for ANS-8)
+    fill_from_pool_depth: bool = False
     cache_dir: Path = Path("data/llm_cache")
 
 

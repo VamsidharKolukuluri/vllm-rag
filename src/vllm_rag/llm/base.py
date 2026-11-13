@@ -61,6 +61,13 @@ class BudgetExceeded(RuntimeError):
     pass
 
 
+# Spend so far per cache dir, shared by every CachedLLM in this process: a run can use several
+# Claude models at once (answerer, selector, rewriter), and each must see the others' calls.
+# Read from disk once per dir, then incremented. Not shared across concurrent processes, and a
+# retried call's abandoned attempt (a dropped stream) isn't counted, since its usage is unknown.
+_SPENT: dict[Path, float] = {}
+
+
 def response_cost(resp: dict[str, Any]) -> float:
     """Estimated USD for one cached Claude response (0 for local models and unknown ones)."""
     price = next((p for k, p in PRICES.items() if k in (resp.get("model") or "")), None)
@@ -92,17 +99,17 @@ class CachedLLM:
         self.cache_dir = cache_dir
         self.offline = offline
         self.stats = {"hits": 0, "misses": 0}
-        self._spent: float | None = None  # paid backends: total so far, from the cache
 
     def _check_budget(self) -> None:
         """Refuse a paid call once the cache's recorded spend reaches BUDGET_USD."""
         if self.inner.identity().get("backend") != "claude":
             return
-        if self._spent is None:
-            self._spent = sum(r["usd"] for r in spend_by_model(self.cache_dir).values())
-        if self._spent >= BUDGET_USD:
+        key = self.cache_dir.resolve()
+        if key not in _SPENT:
+            _SPENT[key] = sum(r["usd"] for r in spend_by_model(self.cache_dir).values())
+        if _SPENT[key] >= BUDGET_USD:
             raise BudgetExceeded(
-                f"estimated API spend ${self._spent:.2f} has reached the ${BUDGET_USD:.0f} budget "
+                f"estimated API spend ${_SPENT[key]:.2f} has reached the ${BUDGET_USD:.0f} budget "
                 "(VLLM_RAG_BUDGET_USD); cached responses still replay"
             )
 
@@ -126,8 +133,9 @@ class CachedLLM:
         self._check_budget()
         self.stats["misses"] += 1
         resp = self.inner.complete(req)
-        if self._spent is not None:
-            self._spent += response_cost(asdict(resp))
+        key = self.cache_dir.resolve()
+        if key in _SPENT:
+            _SPENT[key] += response_cost(asdict(resp))
         path.parent.mkdir(parents=True, exist_ok=True)
         record = {"llm": self.inner.identity(), "request": asdict(req), "response": asdict(resp)}
         tmp = path.with_suffix(".tmp")

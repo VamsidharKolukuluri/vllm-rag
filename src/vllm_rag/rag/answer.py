@@ -318,7 +318,10 @@ class SourceRetriever:
             order = {"docs": 0, "threads": 1, "release_notes": 2}
             picked.sort(key=lambda i: order.get(self._group(i), 3))  # keep docs-first numbering
         else:
-            picked = self._take(self.ranked_lists(query, version, exclude, extra=extra), per_list)
+            # retrieval.k records per list can hold fewer distinct docs pages than the docs slots
+            # (one record per docs version), so the default can end up with 7 sources, not 8
+            k = max([*rr.pool.values(), *per_list.values()]) if self.cfg.answer.fill_from_pool_depth else None
+            picked = self._take(self.ranked_lists(query, version, exclude, k=k, extra=extra), per_list)
         out = []
         for n, i in enumerate(picked, start=1):
             c = self.store.chunks[i]
