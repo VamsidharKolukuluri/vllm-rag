@@ -95,6 +95,7 @@ class Answer:
     version_source: str  # flag | detected | none
     llm: dict[str, Any] = field(default_factory=dict)
     selection: dict[str, Any] | None = None  # answer.llm_rerank call, when enabled
+    rewrite: dict[str, Any] | None = None  # answer.query_rewrite call, when enabled
 
     def cited_sources(self) -> list[Source]:
         by_n = {s.n: s for s in self.sources}
@@ -178,6 +179,8 @@ class SourceRetriever:
         self._fixed_in: dict[str, list[str]] | None = None
         self.selector: LLM | None = None  # set to enable answer.llm_rerank
         self.last_selection: dict[str, Any] | None = None
+        self.rewriter: LLM | None = None  # set to enable answer.query_rewrite
+        self.last_rewrite: dict[str, Any] | None = None
 
     @property
     def dense(self) -> DenseIndex:
@@ -205,11 +208,19 @@ class SourceRetriever:
         return (found[0].version, "detected") if found else (None, "none")
 
     def ranked_lists(
-        self, query: str, version: str | None, exclude: set[str] | None = None, k: int | None = None
+        self,
+        query: str,
+        version: str | None,
+        exclude: set[str] | None = None,
+        k: int | None = None,
+        extra: str = "",
     ) -> dict[str, list[int]]:
-        """group -> chunk indices of the top-k distinct records (k defaults to retrieval.k)."""
+        """group -> chunk indices of the top-k distinct records (k defaults to retrieval.k).
+        `extra` is appended to the cleaned query (the ANS-9 rewrite)."""
         r = self.cfg.retrieval
         q = preprocess_query(query, r.query_mode)
+        if extra:
+            q = f"{q}\n{extra}"
         filter_version = version if version in self.docs_versions else None
         exclude = exclude or set()
         kind = self.cfg.answer.retriever
@@ -256,12 +267,19 @@ class SourceRetriever:
     def sources(self, query: str, version: str | None, exclude: set[str] | None = None) -> list[Source]:
         rr = self.cfg.answer.llm_rerank
         per_list = self.cfg.answer.sources_per_list
-        self.last_selection = None
+        self.last_selection = self.last_rewrite = None
+        extra = ""
+        if self.cfg.answer.query_rewrite.enabled and self.rewriter is not None:
+            from .query_rewrite import rewrite_query
+
+            extra, self.last_rewrite = rewrite_query(
+                query, self.rewriter, self.cfg.answer.query_rewrite.llm.max_tokens
+            )
         if rr.enabled and self.selector is not None:
             from .source_select import select_sources
 
             depth = max([*rr.pool.values(), *per_list.values()])
-            lists = self.ranked_lists(query, version, exclude, k=depth)
+            lists = self.ranked_lists(query, version, exclude, k=depth, extra=extra)
             default = self._take(lists, per_list)
             pool = self._take(lists, rr.pool)
             chosen, self.last_selection = select_sources(
@@ -281,7 +299,7 @@ class SourceRetriever:
             order = {"docs": 0, "threads": 1, "release_notes": 2}
             picked.sort(key=lambda i: order.get(self._group(i), 3))  # keep docs-first numbering
         else:
-            picked = self._take(self.ranked_lists(query, version, exclude), per_list)
+            picked = self._take(self.ranked_lists(query, version, exclude, extra=extra), per_list)
         out = []
         for n, i in enumerate(picked, start=1):
             c = self.store.chunks[i]
@@ -336,4 +354,5 @@ def answer_question(
             "cache_key": llm.key(req) if hasattr(llm, "key") else None,
         },
         selection=retriever.last_selection,
+        rewrite=retriever.last_rewrite,
     )

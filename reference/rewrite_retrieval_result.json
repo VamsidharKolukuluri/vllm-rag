@@ -1,0 +1,27 @@
+{
+ "rewriter": {
+  "backend": "claude",
+  "model": "claude-haiku-5-5",
+  "effort": null
+ },
+ "n": 134,
+ "base": {
+  "gold_in_pool": 0.8209,
+  "gold_releases": 87,
+  "release_chunk_has_pr": 51
+ },
+ "rewrite": {
+  "gold_in_pool": 0.8358,
+  "gold_releases": 86,
+  "release_chunk_has_pr": 56
+ },
+ "gold_in_pool_delta": {
+  "mean": 0.0149,
+  "ci95": [
+   -0.0299,
+   0.0597
+  ]
+ },
+ "gained": 6,
+ "lost": 4
+}

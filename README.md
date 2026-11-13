@@ -34,6 +34,9 @@ What the experiments showed (details in [docs/experiments.md](docs/experiments.m
 - **Retrieval recall was then the ceiling.** With no correct source retrieved, both models
   score about 0.1. A model choosing 8 sources from a 40-candidate pool raised recall from
   0.52 to 0.63 and the judge score from 0.37 to 0.49 (both CIs exclude 0).
+- **Not everything works, and the failures are logged.** More sources for the small model
+  (ANS-4), a stricter abstention prompt (ANS-5) and a release-note-style query rewrite
+  (ANS-9, +0.015 recall, n.s.) were measured and rejected.
 
 **What makes the numbers trustworthy:**
 - **Paired comparisons**, refused unless the eval items match.
@@ -43,6 +46,9 @@ What the experiments showed (details in [docs/experiments.md](docs/experiments.m
   reviewer re-scores everything offline.
 - **Stated limits:** the labels are model-made and checked by a second-model audit, the judge
   is only spot-checked by a non-expert, and both are recorded as such (see Known gaps).
+  There is no separate answer dev set: the answer experiments are decided and reported on the
+  same 250 questions. Few changes were adopted, all by pre-recorded rules, but treat the
+  absolute numbers as somewhat optimistic.
 
 ### Example (recorded run, Opus + selected sources)
 

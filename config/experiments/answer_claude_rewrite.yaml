@@ -1,0 +1,6 @@
+# ANS-9: ANS-8 (Opus + LLM source selection) plus a release-note-style query rewrite for
+# retrieval. The selector and the answer model still see the original question.
+base: answer_claude_select.yaml
+answer:
+  query_rewrite:
+    enabled: true

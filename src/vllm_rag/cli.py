@@ -538,6 +538,10 @@ def ask(
         from .llm import make_llm
 
         retriever.selector = make_llm(cfg.answer.llm_rerank.llm, cfg.answer.cache_dir, offline_llm)
+    if cfg.answer.query_rewrite.enabled:
+        from .llm import make_llm
+
+        retriever.rewriter = make_llm(cfg.answer.query_rewrite.llm, cfg.answer.cache_dir, offline_llm)
     a = answer_question(retriever, _llm(cfg, offline_llm), question, version)
     typer.echo(f"\nAnswering for vLLM {a.version or '(version not stated)'} [{a.version_source}]\n")
     typer.echo(a.text + "\n")
@@ -669,7 +673,8 @@ def eval_export_llm_cache(
         if judge.exists():  # judge verdicts replay offline too
             keys |= {j["llm"]["cache_key"] for j in read_jsonl(judge) if j.get("llm")}
         keys |= {r["selection"]["cache_key"] for r in rows if r.get("selection")}  # source selection
-    for audit in ("audit_llm.jsonl", "audit_llm_full.jsonl"):  # and the model audits of the labels
+        keys |= {r["rewrite"]["cache_key"] for r in rows if r.get("rewrite")}  # query rewrite
+    for audit in ("audit_llm.jsonl", "audit_llm_full.jsonl", "rewrite_retrieval.jsonl"):  # audits, ANS-9
         if (cfg.eval_dir / audit).exists():
             keys |= {a["llm"]["cache_key"] for a in read_jsonl(cfg.eval_dir / audit)}
     n = export_responses(cfg.answer.cache_dir, out, keys)
@@ -727,6 +732,20 @@ def eval_audit_llm(
         result = run_audit_llm(cfg, llm)
     typer.echo(json.dumps(result, indent=1))
     typer.echo(f"[llm-cache] {json.dumps(llm.stats)}")
+
+
+@eval_app.command("rewrite-retrieval")
+def eval_rewrite_retrieval(
+    config: RagConfigOpt = Path("config/experiments/answer_claude_rewrite.yaml"),
+    offline_llm: OfflineLLMOpt = False,
+) -> None:
+    """ANS-9 stage 1: does the query rewrite put gold into the selection pool more often?"""
+    from .llm import make_llm
+    from .rag.query_rewrite import rewrite_retrieval_check
+
+    cfg = _rag(config)
+    llm = make_llm(cfg.answer.query_rewrite.llm, cfg.answer.cache_dir, offline_llm)
+    typer.echo(json.dumps(rewrite_retrieval_check(cfg, llm), indent=1))
 
 
 @eval_app.command("verify-answers")

@@ -117,12 +117,13 @@ def run_answer_eval(cfg: RagConfig, llm: LLM, name: str, limit: int | None = Non
     if limit:
         items = items[:limit]
     retriever = SourceRetriever(cfg)
-    if cfg.answer.llm_rerank.enabled:
-        from ..llm import make_llm
+    from ..llm import make_llm
 
-        retriever.selector = make_llm(
-            cfg.answer.llm_rerank.llm, cfg.answer.cache_dir, getattr(llm, "offline", False)
-        )
+    offline = getattr(llm, "offline", False)
+    if cfg.answer.llm_rerank.enabled:
+        retriever.selector = make_llm(cfg.answer.llm_rerank.llm, cfg.answer.cache_dir, offline)
+    if cfg.answer.query_rewrite.enabled:
+        retriever.rewriter = make_llm(cfg.answer.query_rewrite.llm, cfg.answer.cache_dir, offline)
     rows = []
     for n, item in enumerate(items, start=1):
         a = answer_question(retriever, llm, item["query"], exclude=set(item.get("exclude") or []))
@@ -151,6 +152,7 @@ def run_answer_eval(cfg: RagConfig, llm: LLM, name: str, limit: int | None = Non
                 "sources": [s.record_id for s in a.sources],
                 "llm": a.llm,
                 **({"selection": a.selection} if a.selection else {}),
+                **({"rewrite": a.rewrite} if a.rewrite else {}),
                 "metrics": score_answer(item, ans),
             }
         )

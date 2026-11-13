@@ -631,6 +631,70 @@ context up, judge CI upper bound ≥ 0), but the selector needs the API, and the
 stays offline. With an API key, the recommended setup is Opus with selection (ANS-8), which
 gets far more out of the same sources.
 
+## ANS-9: rewriting the query for retrieval (pre-registered, 2026-11-13)
+
+**Why: a loss analysis of ANS-8, with no new model calls.** For the 134 answerable questions:
+
+| where the gold source ended up | share |
+|---|---|
+| in the pool and selected | 0.60 |
+| in the pool, skipped by the selector | 0.19 |
+| not in the pool | 0.18 |
+| skipped, but restored by the top-up | 0.03 |
+
+- **The skips are mostly correct.** 21 of the 25 skipped gold sources are releases. When the
+  release chunk shown contains the gold PR number, the selector picks it 47 of 51 times. When
+  it doesn't, the selector skips it 25 of 36 times, rightly, because that chunk doesn't hold
+  the fix.
+- **The fix is always in the release, but the query doesn't reach it.** In all 36 cases the
+  PR is elsewhere in the same release. Neither BM25 nor dense ranking within the release
+  finds it reliably: top-3 chunks catch 12 and 11 of 36, line excerpts at most 9. Release
+  bullets are terse ("[Bugfix] GGUF: fix AttributeError …"); questions are long issue
+  reports.
+- **Record-level "gold in context" is a little generous for releases** for the same reason:
+  11 selected release chunks lack the fix line.
+
+**Change:** `claude-haiku-5-5` rewrites each question as one or two release-note-style lines
+naming the component, the symptom and the kind of fix. Retrieval runs on the cleaned
+question plus the rewrite (appended, so no original terms are lost). The selector and the
+answer model still see the original question.
+
+**Stage 1, retrieval only** (Haiku calls only), on answerable items:
+- gold in the selection pool (was 0.82);
+- release chunk shown contains the gold PR, for gold releases in the pool (was 51 of 87).
+
+**Rule, fixed before running:**
+- **Stage 2 runs only if gold-in-pool rises.** Stage 2 is the full Opus run, ANS-9 vs ANS-8,
+  paired.
+- **Adopt only if** the judge score rises with a CI excluding 0, or gold in context rises
+  with a CI excluding 0 and the judge doesn't fall (CI upper bound ≥ 0).
+
+**Caveat for all ANS results:** every answer experiment is decided and reported on the same
+250 labelled questions; there is no separate answer dev set. The decision rules are recorded
+in advance and few changes were adopted, but the absolute numbers are somewhat optimistic.
+
+### ANS-9 stage 1 result: no meaningful retrieval gain; closed
+
+`uv run vllm-rag eval rewrite-retrieval` (`reference/rewrite_retrieval_result.json`), 134 answerable:
+
+| | without rewrite | with rewrite |
+|---|---|---|
+| gold in the selection pool | 0.821 | 0.836 |
+| gold releases in pool whose shown chunk has the gold PR | 51 of 87 | 56 of 86 |
+
+Gold in pool: **+0.015 [−0.030, +0.060]**. 6 questions gained, 4 lost.
+
+**Decision: stage 2 not run; the experiment is closed.** The rule makes a rise a gate for
+stage 2, not a reason to run it. A net change of 2 items in the pool can't plausibly carry
+the adoption bar, a CI excluding 0 on gold in context or the judge, so the ~$5 Opus run
+would buy no information. The code stays behind `answer.query_rewrite.enabled` (off).
+
+**What this leaves:** the remaining losses are in finding the fix line inside a long release
+(the chunk shown) and in the 18% of questions whose gold isn't in the pool. A rewrite of the
+query alone doesn't change either. Releases chunked per bullet, with the PR title as its own
+field, or an index of release-note entries keyed by PR, are the more promising next steps.
+Both are indexing changes, not prompt changes.
+
 ## Phase 3 so far: what the answer experiments say
 
 - **Version metadata is the one prompt change that clearly helps** (ANS-2): it doubles how

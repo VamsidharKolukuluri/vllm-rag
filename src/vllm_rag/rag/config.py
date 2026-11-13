@@ -76,6 +76,15 @@ class LLMRerankConfig(BaseModel):
     snippet_chars: int = 600  # excerpt per candidate, lines nearest the question
 
 
+class QueryRewriteConfig(BaseModel):
+    """Release-note-style query rewrite for retrieval (ANS-9; src/vllm_rag/rag/query_rewrite.py)."""
+
+    enabled: bool = False
+    llm: LLMConfig = LLMConfig(
+        backend="claude", model="claude-haiku-5-5", revision=None, effort=None, max_tokens=2000
+    )
+
+
 class AnswerConfig(BaseModel):
     llm: LLMConfig = LLMConfig()
     # versioned: states the user's version, gives each source its versions and fix release,
@@ -87,6 +96,7 @@ class AnswerConfig(BaseModel):
     sources_per_list: dict[str, int] = {"docs": 3, "threads": 3, "release_notes": 2}
     dedupe_docs_pages: bool = False  # one version per docs page among the sources
     llm_rerank: LLMRerankConfig = LLMRerankConfig()
+    query_rewrite: QueryRewriteConfig = QueryRewriteConfig()
     cache_dir: Path = Path("data/llm_cache")
 
 

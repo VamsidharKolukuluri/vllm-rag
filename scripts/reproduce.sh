@@ -62,3 +62,8 @@ python3 -c 'import json,sys; a,b=(json.load(open(p)) for p in sys.argv[1:]); sys
 uv run vllm-rag eval audit-llm --full --offline-llm > /dev/null
 python3 -c 'import json,sys; a,b=(json.load(open(p)) for p in sys.argv[1:]); sys.exit(a!=b)' \
   data/eval/audit_llm_full_result.json reference/audit_llm_full_result.json && echo "full label audit: matches reference"
+
+# ANS-9 stage 1 (query rewrite, retrieval only): replay the rewrites and compare.
+uv run vllm-rag eval rewrite-retrieval --offline-llm > /dev/null
+python3 -c 'import json,sys; a,b=(json.load(open(p)) for p in sys.argv[1:]); sys.exit(a!=b)' \
+  data/eval/rewrite_retrieval_result.json reference/rewrite_retrieval_result.json && echo "ANS-9 stage 1: matches reference"
