@@ -605,6 +605,32 @@ ANS-6 still replays.
 records retrieved may hold fewer than 10 distinct pages. The docs part of the pool can be
 smaller than configured; the mean pool was 37.4 of 40.
 
+### ANS-7 result: the 4B model with LLM-selected sources (`ans_select` vs `ans_dedupe`)
+
+Same selections as ANS-8: the selector prompt doesn't depend on the answer model, so the
+Haiku picks were served from the cache. Paired, n = 250 (134 answerable):
+
+| metric | ANS-3 | ANS-7 | Δ [95% CI] |
+|---|---|---|---|
+| **gold in context** (primary) | 0.52 | 0.63 | **+0.112 [+0.05, +0.18]** |
+| LLM judge, on answerable | 0.26 | 0.31 | +0.045 [−0.01, +0.09] |
+| cited a gold source | 0.28 | 0.37 | **+0.090 [+0.01, +0.16]** |
+| names the gold version | 0.41 | 0.46 | +0.048 [−0.02, +0.12] |
+| abstention correct (all) | 0.54 | 0.58 | +0.040 [−0.00, +0.08] |
+| abstained, on answerable (false abstain) | 0.18 | 0.08 | **−0.097 [−0.16, −0.04]** |
+
+**Result:**
+- **Retrieval improves exactly as with Opus.** The selection is the same.
+- **The 4B model turns the better context into less.** It cites gold more often, but the
+  judge gain isn't significant. It also still declines only 18% of unanswerable questions.
+  This matches ANS-4: a small model gains little from better context it can't select from
+  or reason over.
+
+**Decision (pre-registered):** reported, not made the default. The rule's bar is met (gold in
+context up, judge CI upper bound ≥ 0), but the selector needs the API, and the local default
+stays offline. With an API key, the recommended setup is Opus with selection (ANS-8), which
+gets far more out of the same sources.
+
 ## Phase 3 so far: what the answer experiments say
 
 - **Version metadata is the one prompt change that clearly helps** (ANS-2): it doubles how
@@ -618,6 +644,9 @@ smaller than configured; the mean pool was 37.4 of 40.
 - **A stronger answer model fixes abstention but not recall** (ANS-6). Opus tells answerable
   from unanswerable questions and is accurate when it answers; with no gold source in
   context, neither model can answer. Retrieval recall is the next lever.
+- **Choosing sources from a deeper pool fixes much of the recall gap** (ANS-7/8). Gold in
+  context rises from 0.52 to 0.63 at the same context size. Opus turns that into a judge
+  score of 0.49 (from 0.37); the 4B model gains little.
 - **Correctness is LLM-judged, not yet human-validated.** See the deviation note in the
   judge section below.
 

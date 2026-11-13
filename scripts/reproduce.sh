@@ -45,7 +45,8 @@ uv run vllm-rag eval verify repro
 uv run vllm-rag eval import-llm-cache reference/llm_responses.jsonl.gz
 for run in ans_base:experiments/answer_base ans_naive:experiments/answer_naive ans_dedupe:rag \
            ans_wide:experiments/answer_wide ans_strict:experiments/answer_strict \
-           ans_claude:experiments/answer_claude; do
+           ans_claude:experiments/answer_claude ans_claude_select:experiments/answer_claude_select \
+           ans_select:experiments/answer_select; do
   name=${run%%:*}
   uv run vllm-rag eval answers --name "repro_$name" --config "config/${run#*:}.yaml" --offline-llm > /dev/null
   uv run vllm-rag eval judge "repro_$name" --offline-llm > /dev/null   # judge verdicts replay too

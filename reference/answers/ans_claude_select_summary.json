@@ -1,0 +1,148 @@
+{
+  "answer_config": {
+    "cache_dir": "data/llm_cache",
+    "dedupe_docs_pages": true,
+    "llm": {
+      "backend": "claude",
+      "effort": "medium",
+      "max_tokens": 16000,
+      "model": "claude-opus-5-5",
+      "revision": null
+    },
+    "llm_rerank": {
+      "enabled": true,
+      "llm": {
+        "backend": "claude",
+        "effort": null,
+        "max_tokens": 4000,
+        "model": "claude-haiku-5-5",
+        "revision": null
+      },
+      "pool": {
+        "docs": 10,
+        "release_notes": 20,
+        "threads": 10
+      },
+      "snippet_chars": 600
+    },
+    "prompt": "versioned",
+    "retriever": "bm25",
+    "sources_per_list": {
+      "docs": 3,
+      "release_notes": 2,
+      "threads": 3
+    }
+  },
+  "items_sha256": "366d785fd9d91057202c0a6af393abe3885b5fe703a97dda99de3c2af1d98c19",
+  "judge": {
+    "llm": {
+      "backend": "claude",
+      "effort": "low",
+      "model": "claude-sonnet-5-5"
+    },
+    "unparsed": 0,
+    "verdicts": {
+      "abstained": 41,
+      "correct": 50,
+      "incorrect": 12,
+      "partial": 31
+    }
+  },
+  "labels_sha256": "7920004408160f0e8c9f21e2b72884ad0e5552a617569e687f1171611b46b9e9",
+  "llm": {
+    "backend": "claude",
+    "effort": "medium",
+    "model": "claude-opus-5-5"
+  },
+  "name": "ans_claude_select",
+  "rag_config_sha256": "7e2d175ba11411e1e3e5a1e4a3034fd05f699b5f9314db5af4ab74c52466ee1c",
+  "results": {
+    "abstain_correct": {
+      "ci95": [
+        0.644,
+        0.756
+      ],
+      "mean": 0.7,
+      "n": 250
+    },
+    "abstain_precision": 0.6667,
+    "abstained_answerable": {
+      "ci95": [
+        0.2313,
+        0.3806
+      ],
+      "mean": 0.306,
+      "n": 134
+    },
+    "abstained_unanswerable": {
+      "ci95": [
+        0.6121,
+        0.7931
+      ],
+      "mean": 0.7069,
+      "n": 116
+    },
+    "cached": 122,
+    "citation_valid": {
+      "ci95": [
+        1.0,
+        1.0
+      ],
+      "mean": 1.0,
+      "n": 127
+    },
+    "cited_gold": {
+      "ci95": [
+        0.4478,
+        0.6119
+      ],
+      "mean": 0.5299,
+      "n": 134
+    },
+    "cited_gold_given_context": {
+      "ci95": [
+        0.7529,
+        0.9059
+      ],
+      "mean": 0.8353,
+      "n": 85
+    },
+    "gold_in_context": {
+      "ci95": [
+        0.5597,
+        0.7164
+      ],
+      "mean": 0.6343,
+      "n": 134
+    },
+    "judge_score": {
+      "ci95": [
+        0.4179,
+        0.5634
+      ],
+      "mean": 0.4888,
+      "n": 134
+    },
+    "llm_seconds_mean": 8.09,
+    "n": 250,
+    "stop_reasons": {
+      "end_turn": 250
+    },
+    "unsupported_version": {
+      "ci95": [
+        0.0,
+        0.0394
+      ],
+      "mean": 0.0157,
+      "n": 127
+    },
+    "version_hit": {
+      "ci95": [
+        0.5048,
+        0.6857
+      ],
+      "mean": 0.5905,
+      "n": 105
+    }
+  }
+}

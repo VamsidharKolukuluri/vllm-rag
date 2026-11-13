@@ -446,7 +446,7 @@ re-scores every answer run with `--offline-llm` and checks the metrics exactly a
 **Results so far** (all 250 labelled questions; metric means, with the paired comparisons
 and CIs behind each decision in [docs/experiments.md](docs/experiments.md#phase-3-answer-experiments)).
 ANS-1 to ANS-5 use the local Qwen3-4B; ANS-6 swaps in `claude-opus-5-5` with the same
-retrieval and prompt. "Judge" is the LLM-judged correctness score (see the caveat below).
+retrieval and prompt; ANS-7/8 add LLM source selection to each. "Judge" is the LLM-judged correctness score (see the caveat below).
 
 | run | abstention correct | abstains, unanswerable | abstains, answerable | gold in context | cited gold | names gold version | judge | decision |
 |---|---|---|---|---|---|---|---|---|
@@ -456,6 +456,8 @@ retrieval and prompt. "Judge" is the LLM-judged correctness score (see the cavea
 | ANS-4 13 sources | 0.58 | 0.26 | 0.14 | 0.57 | 0.26 | 0.38 | 0.29 | rejected |
 | ANS-5 stricter abstention rule | 0.53 | 0.30 | 0.27 | 0.49 | 0.28 | 0.39 | 0.25 | rejected |
 | ANS-6 Claude Opus 5.5 as the answerer | 0.65 | 0.78 | 0.47 | 0.52 | 0.42 | 0.45 | 0.37 | measured |
+| ANS-7 4B + LLM-selected sources | 0.58 | 0.18 | 0.08 | 0.63 | 0.37 | 0.46 | 0.31 | reported (needs API) |
+| ANS-8 Opus + LLM-selected sources | 0.70 | 0.71 | 0.31 | 0.63 | 0.53 | 0.59 | 0.49 | adopted for Claude |
 
 What this says so far:
 - **Version metadata in the prompt** is what makes answers name the right release (0.38 vs 0.18).
@@ -468,6 +470,9 @@ What this says so far:
   about 0.1 on the judge (4B 0.11, Opus 0.08), and Opus mostly declines instead of
   guessing. When one was retrieved, Opus scores 0.64 and the 4B model 0.41. Gold is in
   context for only 52% of answerable questions, so better retrieval is the next lever.
+- **Source selection raises that ceiling.** A model picking the 8 sources from about 40
+  candidates puts gold in context for 63%. Opus turns that into a judge score of 0.49
+  (from 0.37); the 4B model gains little (0.26 → 0.31, n.s.).
 - **The judge score is not human-validated.** It comes from `claude-sonnet-5-5`, a different
   model from the Opus answerer. The planned blind check against human grades was replaced
   by a non-expert review of the judge's verdicts on 30 answers. The reviewer changed none of
