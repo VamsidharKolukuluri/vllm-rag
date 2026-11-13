@@ -36,7 +36,9 @@ What the experiments showed (details in [docs/experiments.md](docs/experiments.m
   0.52 to 0.63 and the judge score from 0.37 to 0.49 (both CIs exclude 0).
 - **Not everything works, and the failures are logged.** More sources for the small model
   (ANS-4), a stricter abstention prompt (ANS-5) and a release-note-style query rewrite
-  (ANS-9, +0.015 recall, n.s.) were measured and rejected.
+  (ANS-9, +0.015 recall, n.s.) were measured and rejected. Showing a release as its
+  best-matching bullets (ANS-10) moved the judge score from 0.49 to 0.54, with a CI lower bound
+  of exactly 0, so by the pre-recorded rule it isn't adopted.
 
 **What makes the numbers trustworthy:**
 - **Paired comparisons**, refused unless the eval items match.
@@ -464,6 +466,7 @@ retrieval and prompt; ANS-7/8 add LLM source selection to each. "Judge" is the L
 | ANS-6 Claude Opus 5.5 as the answerer | 0.65 | 0.78 | 0.47 | 0.52 | 0.42 | 0.45 | 0.37 | measured |
 | ANS-7 4B + LLM-selected sources | 0.58 | 0.18 | 0.08 | 0.63 | 0.37 | 0.46 | 0.31 | reported (needs API) |
 | ANS-8 Opus + LLM-selected sources | 0.70 | 0.71 | 0.31 | 0.63 | 0.53 | 0.59 | 0.49 | adopted for Claude |
+| ANS-10 ANS-8 + release shown as top-3 bullets | 0.71 | 0.72 | 0.29 | 0.63 | 0.57 | 0.62 | 0.54 | not adopted (judge CI touches 0) |
 
 What this says so far:
 - **Version metadata in the prompt** is what makes answers name the right release (0.38 vs 0.18).

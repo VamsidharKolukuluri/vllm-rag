@@ -724,6 +724,26 @@ per answer with 2 release sources.
   rises with a CI excluding 0 and the judge doesn't fall (CI upper bound ≥ 0).
 - **Otherwise** report and keep ANS-8.
 
+### ANS-10 result: borderline; not adopted under the rule
+
+Paired vs ANS-8, n = 250 (134 answerable):
+
+| metric | ANS-8 | ANS-10 | Δ [95% CI] |
+|---|---|---|---|
+| LLM judge, on answerable | 0.489 | 0.537 | +0.049 [0.000, +0.097] |
+| cited a gold source | 0.530 | 0.567 | +0.037 [−0.015, +0.090] |
+| gold in context | 0.634 | 0.634 | +0.000 [−0.05, +0.04] |
+| abstention correct (all) | 0.700 | 0.712 | +0.012 [−0.02, +0.04] |
+
+Judge verdicts went from 50 correct / 31 partial / 12 incorrect to 57 / 30 / 8.
+
+**Decision: not adopted.** The judge CI's lower bound is exactly 0, so it doesn't exclude 0,
+and cited gold isn't significant either. ANS-8 stays the recommended setup. This is the most
+promising direction measured but not adopted: every point estimate moves the right way, and
+the mechanism is verified offline (the fix line is shown for 69 instead of 51 of 87 gold
+releases). A larger answer set would settle it. The code stays behind
+`answer.release_bullets` (0 = off).
+
 ## Phase 3 so far: what the answer experiments say
 
 - **Version metadata is the one prompt change that clearly helps** (ANS-2): it doubles how

@@ -3,7 +3,7 @@
 **Status (2026-11-13): Phase 3 is complete.** Option C is built: one LLM interface with a
 local MLX backend (Qwen3-4B, pinned) and a Claude backend.
 - **All five steps are done.** Steps 1–3 cover the interface and cache, the answer evals plus
-  an LLM judge, and the version-aware rules. Step 4 has eight experiments (ANS-1..8 in
+  an LLM judge, and the version-aware rules. Step 4 has ten experiments (ANS-1..10 in
   `docs/experiments.md`). Step 5 is the README summary with a recorded example.
 - **The recommended setup is Opus 5.5 with LLM source selection** (ANS-8).
 - **Two things are open, both needing a human:**
