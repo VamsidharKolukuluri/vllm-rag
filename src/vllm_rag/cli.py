@@ -290,6 +290,36 @@ def eval_build_sets(
     typer.echo(json.dumps(stats, indent=1))
 
 
+@eval_app.command("build-fresh-sheet")
+def eval_build_fresh_sheet(
+    exclude: Annotated[Path, typer.Option(help="Sheet whose questions are already used")] = Path(
+        "data/eval/label_sheet.csv"
+    ),
+    size: Annotated[int, typer.Option(help="Questions to draw")] = 250,
+    seed: Annotated[int, typer.Option(help="Sampling seed")] = 20261115,
+    config: RagConfigOpt = Path("config/experiments/fresh_rag.yaml"),
+) -> None:
+    """A second label sheet from eval candidates not in `exclude` (same stratified sampler),
+    written to <eval_dir>/label_sheet.csv; refuses to overwrite an existing sheet (ANS-10b)."""
+    import random
+
+    from .evals.datasets import build_label_sheet, write_label_sheet
+    from .evals.labels import read_sheet
+    from .ingest.schema import read_jsonl
+
+    cfg = _rag(config)
+    out = cfg.eval_dir / "label_sheet.csv"
+    if out.exists():
+        raise typer.BadParameter(f"{out} exists; move it away first")
+    used = {r["id"] for r in read_sheet(exclude)}
+    pool = [c for c in read_jsonl(cfg.corpus_dir / "eval_candidates.jsonl") if c["id"] not in used]
+    sheet = build_label_sheet(pool, size, random.Random(seed))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    write_label_sheet(sheet, out)
+    overlap = used & {r["id"] for r in sheet}
+    typer.echo(json.dumps({"rows": len(sheet), "pool": len(pool), "overlap": len(overlap), "path": str(out)}))
+
+
 @eval_app.command("suggest-candidates")
 def eval_suggest_candidates(
     config: RagConfigOpt = Path("config/rag.yaml"),

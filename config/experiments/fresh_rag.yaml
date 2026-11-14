@@ -1,0 +1,3 @@
+# ANS-10b: the default config on the fresh 250-question set (data/eval_fresh/).
+base: ../rag.yaml
+eval_dir: data/eval_fresh

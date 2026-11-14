@@ -1,0 +1,3 @@
+# ANS-10b baseline: ANS-8 (Opus + LLM source selection) on the fresh question set.
+base: answer_claude_select.yaml
+eval_dir: data/eval_fresh
