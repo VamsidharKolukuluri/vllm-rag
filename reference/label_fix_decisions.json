@@ -1,0 +1,16 @@
+{
+ "issue:22126": "keep",
+ "issue:24620": "keep",
+ "issue:56797": "keep",
+ "issue:25502": "apply",
+ "issue:34993": "keep",
+ "issue:20468": "apply",
+ "issue:25846": "apply",
+ "issue:29869": "apply",
+ "issue:22293": "apply",
+ "issue:32755": "apply",
+ "issue:34545": "keep",
+ "issue:19083": "apply",
+ "issue:28060": "apply",
+ "issue:20806": "keep"
+}

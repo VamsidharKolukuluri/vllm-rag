@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import random
 import re
+from pathlib import Path
 from typing import Any
 
 from ..llm import LLM, LLMRequest
@@ -133,18 +134,26 @@ def adjudicate(
     }
 
 
-def run_adjudication(cfg: Any, llm: LLM, proposals: list[dict[str, Any]]) -> dict[str, Any]:
+def run_adjudication(
+    cfg: Any, llm: LLM, proposals: list[dict[str, Any]], before: Path | None = None
+) -> dict[str, Any]:
     """Adjudicate every proposal with a patch. Writes data/eval/label_fix_adjudication.jsonl,
     label_fix_decisions.json ({id: apply | keep}, the input to revise-labels) and
-    label_fix_adjudication_result.json."""
+    label_fix_adjudication_result.json. `before`: the labels the fixes were proposed against
+    (export-labels CSV), used as the current side once the sheet itself has been revised."""
     import copy
     import json
 
     from ..ingest.schema import read_jsonl
     from .audit_llm import load_sources
-    from .labels import build_audit_sheet, read_sheet
+    from .labels import LABEL_FIELDS, build_audit_sheet, read_sheet
 
     sheet = read_sheet(cfg.eval_dir / "label_sheet.csv")
+    if before is not None:
+        old = {r["id"]: r for r in read_sheet(before)}
+        for r in sheet:
+            if r["id"] in old:
+                r.update({k: old[r["id"]].get(k, "") for k in (*LABEL_FIELDS, "labelled_by")})
     patched = copy.deepcopy(sheet)
     by_id = {r["id"]: r for r in patched}
     todo = [p for p in proposals if p.get("patch")]

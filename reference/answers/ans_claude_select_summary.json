@@ -2,6 +2,7 @@
   "answer_config": {
     "cache_dir": "data/llm_cache",
     "dedupe_docs_pages": true,
+    "fill_from_pool_depth": false,
     "llm": {
       "backend": "claude",
       "effort": "medium",
@@ -26,6 +27,17 @@
       "snippet_chars": 600
     },
     "prompt": "versioned",
+    "query_rewrite": {
+      "enabled": false,
+      "llm": {
+        "backend": "claude",
+        "effort": null,
+        "max_tokens": 2000,
+        "model": "claude-haiku-5-5",
+        "revision": null
+      }
+    },
+    "release_bullets": 0,
     "retriever": "bm25",
     "sources_per_list": {
       "docs": 3,
@@ -42,13 +54,13 @@
     },
     "unparsed": 0,
     "verdicts": {
-      "abstained": 41,
+      "abstained": 40,
       "correct": 50,
       "incorrect": 12,
       "partial": 31
     }
   },
-  "labels_sha256": "7920004408160f0e8c9f21e2b72884ad0e5552a617569e687f1171611b46b9e9",
+  "labels_sha256": "1aff103509acf93394023ccdf5fd47a0ec051a2fff1e0bf9e138663db49619a2",
   "llm": {
     "backend": "claude",
     "effort": "medium",
@@ -60,29 +72,29 @@
     "abstain_correct": {
       "ci95": [
         0.644,
-        0.756
+        0.76
       ],
-      "mean": 0.7,
+      "mean": 0.704,
       "n": 250
     },
-    "abstain_precision": 0.6667,
+    "abstain_precision": 0.6748,
     "abstained_answerable": {
       "ci95": [
-        0.2313,
-        0.3806
+        0.2256,
+        0.3759
       ],
-      "mean": 0.306,
-      "n": 134
+      "mean": 0.3008,
+      "n": 133
     },
     "abstained_unanswerable": {
       "ci95": [
-        0.6121,
-        0.7931
+        0.6154,
+        0.7863
       ],
-      "mean": 0.7069,
-      "n": 116
+      "mean": 0.7094,
+      "n": 117
     },
-    "cached": 122,
+    "cached": 250,
     "citation_valid": {
       "ci95": [
         1.0,
@@ -93,11 +105,11 @@
     },
     "cited_gold": {
       "ci95": [
-        0.4478,
-        0.6119
+        0.4511,
+        0.6165
       ],
-      "mean": 0.5299,
-      "n": 134
+      "mean": 0.5338,
+      "n": 133
     },
     "cited_gold_given_context": {
       "ci95": [
@@ -109,19 +121,19 @@
     },
     "gold_in_context": {
       "ci95": [
-        0.5597,
-        0.7164
+        0.5564,
+        0.7143
       ],
-      "mean": 0.6343,
-      "n": 134
+      "mean": 0.6391,
+      "n": 133
     },
     "judge_score": {
       "ci95": [
-        0.4179,
-        0.5634
+        0.4211,
+        0.5677
       ],
-      "mean": 0.4888,
-      "n": 134
+      "mean": 0.4925,
+      "n": 133
     },
     "llm_seconds_mean": 8.09,
     "n": 250,

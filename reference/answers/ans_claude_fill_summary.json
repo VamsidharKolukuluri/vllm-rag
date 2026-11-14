@@ -54,13 +54,13 @@
     },
     "unparsed": 0,
     "verdicts": {
-      "abstained": 62,
+      "abstained": 61,
       "correct": 38,
       "incorrect": 9,
       "partial": 25
     }
   },
-  "labels_sha256": "7920004408160f0e8c9f21e2b72884ad0e5552a617569e687f1171611b46b9e9",
+  "labels_sha256": "1aff103509acf93394023ccdf5fd47a0ec051a2fff1e0bf9e138663db49619a2",
   "llm": {
     "backend": "claude",
     "effort": "medium",
@@ -71,30 +71,30 @@
   "results": {
     "abstain_correct": {
       "ci95": [
-        0.592,
-        0.712
+        0.596,
+        0.716
       ],
-      "mean": 0.652,
+      "mean": 0.656,
       "n": 250
     },
-    "abstain_precision": 0.5948,
+    "abstain_precision": 0.6013,
     "abstained_answerable": {
       "ci95": [
-        0.3806,
-        0.5448
+        0.3759,
+        0.5414
       ],
-      "mean": 0.4627,
-      "n": 134
+      "mean": 0.4586,
+      "n": 133
     },
     "abstained_unanswerable": {
       "ci95": [
-        0.6983,
-        0.8621
+        0.7094,
+        0.8632
       ],
-      "mean": 0.7845,
-      "n": 116
+      "mean": 0.7863,
+      "n": 117
     },
-    "cached": 223,
+    "cached": 250,
     "citation_valid": {
       "ci95": [
         1.0,
@@ -105,11 +105,11 @@
     },
     "cited_gold": {
       "ci95": [
-        0.3358,
-        0.5
+        0.3383,
+        0.5038
       ],
-      "mean": 0.4179,
-      "n": 134
+      "mean": 0.4211,
+      "n": 133
     },
     "cited_gold_given_context": {
       "ci95": [
@@ -121,19 +121,19 @@
     },
     "gold_in_context": {
       "ci95": [
-        0.4403,
-        0.6045
+        0.4436,
+        0.609
       ],
-      "mean": 0.5224,
-      "n": 134
+      "mean": 0.5263,
+      "n": 133
     },
     "judge_score": {
       "ci95": [
-        0.306,
-        0.4478
+        0.3083,
+        0.4549
       ],
-      "mean": 0.3769,
-      "n": 134
+      "mean": 0.3797,
+      "n": 133
     },
     "llm_seconds_mean": 4.92,
     "n": 250,

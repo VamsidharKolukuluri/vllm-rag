@@ -14,14 +14,16 @@ and what fixes it.
 ## Results at a glance
 
 All numbers are on **250 real GitHub issues filed after the corpus cutoff** (a held-out set:
-134 answerable from the corpus, 116 not), with paired bootstrap 95% CIs. Every number
+133 answerable from the corpus, 117 not), with paired bootstrap 95% CIs. Every number
 replays exactly from committed artifacts (`scripts/reproduce.sh`), with no model or API key.
+The labels include 8 fixes applied after a model audit (see Known gaps); every experiment
+decision was made earlier, on the original labels, and none changes under the fixes.
 
 | setup | right source in context | judge score (answerable) | declines unanswerable | declines answerable (wrongly) |
 |---|---|---|---|---|
-| Qwen3-4B, local (ANS-3, default) | 0.52 | 0.26 | 0.21 | 0.18 |
-| Claude Opus 5.5, same sources (ANS-6) | 0.52 | 0.37 | 0.78 | 0.47 |
-| Opus 5.5 + LLM-selected sources (ANS-8, recommended) | **0.63** | **0.49** | 0.71 | 0.31 |
+| Qwen3-4B, local (ANS-3, default) | 0.53 | 0.26 | 0.21 | 0.18 |
+| Claude Opus 5.5, same sources (ANS-6) | 0.53 | 0.38 | 0.79 | 0.47 |
+| Opus 5.5 + LLM-selected sources (ANS-8, recommended) | **0.64** | **0.49** | 0.71 | 0.30 |
 
 What the experiments showed (details in [docs/experiments.md](docs/experiments.md)):
 - **Structure beats models for retrieval.** Per-source result lists, a docs filter for the
@@ -33,14 +35,14 @@ What the experiments showed (details in [docs/experiments.md](docs/experiments.m
   only moved how often it declines, never its accuracy (about 0.55). Opus can tell them apart.
 - **Retrieval recall was then the ceiling.** With no correct source retrieved, both models
   score about 0.1. A model choosing 8 sources from a 40-candidate pool raised recall from
-  0.52 to 0.63 and the judge score from 0.37 to 0.49 (both CIs exclude 0). A code review found
+  0.53 to 0.64 and the judge score from 0.38 to 0.49 (both CIs exclude 0). A code review found
   the baseline sometimes got 7 sources instead of 8; against a size-matched control (ANS-8b)
-  the gain is unchanged (+0.112 on both).
+  the gain is unchanged (+0.113 on both).
 - **Not everything works, and the failures are logged.** More sources for the small model
   (ANS-4), a stricter abstention prompt (ANS-5) and a release-note-style query rewrite
   (ANS-9, +0.015 recall, n.s.) were measured and rejected. Showing a release as its
   best-matching bullets (ANS-10) moved the judge score from 0.49 to 0.54, with a CI lower bound
-  of exactly 0, so by the pre-recorded rule it isn't adopted.
+  of exactly 0 (just below 0 on the revised labels), so by the pre-recorded rule it isn't adopted.
 
 **What makes the numbers trustworthy:**
 - **Paired comparisons**, refused unless the eval items match.
@@ -79,7 +81,7 @@ And for a question the corpus can't answer (issue #22182, "docs site loads slowl
 - **Phase 3, the answer layer:** done. That covers the answer evals, an LLM judge,
   model-selected sources and a model audit of the labels.
 - **Open:**
-  - A human check of the 8 label fixes a blind model adjudication accepted.
+  - The user's check of the 8 applied label fixes, which a blind model adjudication accepted.
   - A blind check of the judge by a vLLM-literate grader.
 
 ## Quickstart
@@ -179,8 +181,8 @@ uv run vllm-rag eval compare v0_baseline v2   # paired bootstrap deltas between 
 - 57 version-specific engine-arg questions
 - 150 release lookups
 
-Plus **`labelled`**: 250 stratified real questions asked after the eval cutoff (134
-answerable, 116 not). This is the held-out test set. The labels are committed in
+Plus **`labelled`**: 250 stratified real questions asked after the eval cutoff (133
+answerable, 117 not). This is the held-out test set. The labels are committed in
 `reference/labels.csv` and record who made each one. The current labels are model-made,
 and a second-model audit checked all 250 (see Known gaps and [docs/labelling.md](docs/labelling.md)).
 
@@ -199,7 +201,7 @@ uv run vllm-rag eval audit-sample         # seeded sample of model labels for a 
 
 | set | v0 hybrid, mixed | best setup now (v4) |
 |---|---|---|
-| labelled (250 real held-out questions; 134 answerable) | 0.196 | 0.491 (BM25, per-source + version filter) |
+| labelled (250 real held-out questions; 133 answerable) | 0.197 | 0.495 (BM25, per-source + version filter) |
 | docs_link (real questions) | 0.018 | 0.248 (dense, per-source) |
 | engine_args_version | 0.342 | 0.768 (BM25, per-source + version filter) |
 | release_lookup | 0.235 | 0.992 (BM25, per-source) |
@@ -271,31 +273,31 @@ retrieval and prompt; ANS-7/8 add LLM source selection to each. "Judge" is the L
 
 | run | abstention correct | abstains, unanswerable | abstains, answerable | gold in context | cited gold | names gold version | judge | decision |
 |---|---|---|---|---|---|---|---|---|
-| ANS-1 baseline (versioned prompt, 8 sources) | 0.55 | 0.22 | 0.16 | 0.49 | 0.31 | 0.38 | 0.29 | — |
-| ANS-2 no version info in prompt | 0.50 | 0.52 | 0.52 | 0.49 | 0.18 | 0.18 | 0.16 | rejected |
-| ANS-3 one version per docs page | 0.54 | 0.21 | 0.18 | 0.52 | 0.28 | 0.41 | 0.26 | adopted (default) |
+| ANS-1 baseline (versioned prompt, 8 sources) | 0.55 | 0.22 | 0.17 | 0.49 | 0.31 | 0.38 | 0.29 | — |
+| ANS-2 no version info in prompt | 0.49 | 0.51 | 0.53 | 0.49 | 0.18 | 0.18 | 0.16 | rejected |
+| ANS-3 one version per docs page | 0.53 | 0.21 | 0.18 | 0.53 | 0.29 | 0.41 | 0.26 | adopted (default) |
 | ANS-4 13 sources | 0.58 | 0.26 | 0.14 | 0.57 | 0.26 | 0.38 | 0.29 | rejected |
-| ANS-5 stricter abstention rule | 0.53 | 0.30 | 0.27 | 0.49 | 0.28 | 0.39 | 0.25 | rejected |
-| ANS-6 Claude Opus 5.5 as the answerer | 0.65 | 0.78 | 0.47 | 0.52 | 0.42 | 0.45 | 0.37 | measured |
-| ANS-7 4B + LLM-selected sources | 0.58 | 0.18 | 0.08 | 0.63 | 0.37 | 0.46 | 0.31 | reported (needs API) |
-| ANS-8b control: ANS-6 with every item filled to 8 sources | 0.65 | 0.78 | 0.46 | 0.52 | 0.42 | 0.45 | 0.38 | control |
-| ANS-8 Opus + LLM-selected sources | 0.70 | 0.71 | 0.31 | 0.63 | 0.53 | 0.59 | 0.49 | adopted for Claude |
-| ANS-10 ANS-8 + release shown as top-3 bullets | 0.71 | 0.72 | 0.29 | 0.63 | 0.57 | 0.62 | 0.54 | not adopted (judge CI touches 0) |
+| ANS-5 stricter abstention rule | 0.53 | 0.30 | 0.27 | 0.49 | 0.29 | 0.39 | 0.25 | rejected |
+| ANS-6 Claude Opus 5.5 as the answerer | 0.65 | 0.79 | 0.47 | 0.53 | 0.42 | 0.45 | 0.38 | measured |
+| ANS-7 4B + LLM-selected sources | 0.57 | 0.18 | 0.08 | 0.64 | 0.38 | 0.46 | 0.31 | reported (needs API) |
+| ANS-8b control: ANS-6 with every item filled to 8 sources | 0.66 | 0.79 | 0.46 | 0.53 | 0.42 | 0.45 | 0.38 | control |
+| ANS-8 Opus + LLM-selected sources | 0.70 | 0.71 | 0.30 | 0.64 | 0.53 | 0.59 | 0.49 | adopted for Claude |
+| ANS-10 ANS-8 + release shown as top-3 bullets | 0.71 | 0.71 | 0.29 | 0.64 | 0.57 | 0.62 | 0.54 | not adopted (judge CI touches 0) |
 
 What this says so far:
 - **Version metadata in the prompt** is what makes answers name the right release (0.38 vs 0.18).
 - **The 4B model can't tell answerable from unanswerable questions.** Its abstention accuracy
   stays near 0.55 whatever the prompt says; prompts only move how often it declines.
-- **Claude can tell them apart.** With the same sources, Opus declines 78% of unanswerable
+- **Claude can tell them apart.** With the same sources, Opus declines 79% of unanswerable
   questions (4B: 21%). When it does answer, the judge scores it 0.70 (4B: 0.32). Its citations
   are all valid, and it cites a gold source 80% of the time when one was retrieved (4B: 54%).
 - **Retrieval is now the ceiling.** When no gold source was retrieved, both models score
-  about 0.1 on the judge (4B 0.11, Opus 0.08), and Opus mostly declines instead of
+  about 0.1 on the judge (4B 0.10, Opus 0.08), and Opus mostly declines instead of
   guessing. When one was retrieved, Opus scores 0.64 and the 4B model 0.41. Gold is in
-  context for only 52% of answerable questions, so better retrieval is the next lever.
+  context for only 53% of answerable questions, so better retrieval is the next lever.
 - **Source selection raises that ceiling.** A model picking the 8 sources from about 40
-  candidates puts gold in context for 63%. Opus turns that into a judge score of 0.49
-  (from 0.37); the 4B model gains little (0.26 → 0.31, n.s.).
+  candidates puts gold in context for 64%. Opus turns that into a judge score of 0.49
+  (from 0.38); the 4B model gains little (0.26 → 0.31, n.s.).
 - **The judge score is not human-validated.** It comes from `claude-sonnet-5-5`, a different
   model from the Opus answerer. The planned blind check against human grades was replaced
   by a non-expert review of the judge's verdicts on 30 answers. The reviewer changed none of
@@ -312,10 +314,12 @@ What this says so far:
   sources and 90% of the scored gold answers. It flagged 18 labels. I checked each against
   the corpus: 4 flags were the auditor's errors, and 14 fixes are proposed in
   `reference/label_fix_proposals.json`. A blind third-model adjudication (Opus, shown the
-  current and proposed labels as unmarked A/B) accepted 8 and kept the current label on 6;
-  those decisions await a human check before `eval revise-labels` and
-  `scripts/rescore_after_relabel.sh`. Applying all 14 in a scratch copy moves every headline
-  number by at most 0.015, and no conclusion changes (`scripts/label_sensitivity.sh`). No
+  current and proposed labels as unmarked A/B) accepted 8 and kept the current label on 6.
+  The 8 are applied (`reference/label_fix_decisions.json`; the original labels are kept in
+  `reference/labels_before_fixes.csv`) and every run was re-scored: numbers moved by at most
+  0.01, and every decision-time conclusion holds. The user's check of these decisions is
+  pending. Applying all 14 instead moves every headline number by at most 0.015
+  (`scripts/label_sensitivity.sh`). No
   vLLM-literate human has audited the labels yet; see [docs/labelling.md](docs/labelling.md).
 - **The judge is spot-checked, not validated.** The planned blind human calibration
   (Cohen's κ ≥ 0.6) wasn't possible without a vLLM-literate grader. A non-expert reviewed the

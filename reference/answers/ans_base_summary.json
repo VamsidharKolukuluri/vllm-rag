@@ -2,6 +2,7 @@
   "answer_config": {
     "cache_dir": "data/llm_cache",
     "dedupe_docs_pages": false,
+    "fill_from_pool_depth": false,
     "llm": {
       "backend": "mlx",
       "effort": null,
@@ -9,7 +10,34 @@
       "model": "mlx-community/Qwen3-4B-Instruct-2507-4bit",
       "revision": "50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b"
     },
+    "llm_rerank": {
+      "enabled": false,
+      "llm": {
+        "backend": "claude",
+        "effort": null,
+        "max_tokens": 4000,
+        "model": "claude-haiku-5-5",
+        "revision": null
+      },
+      "pool": {
+        "docs": 10,
+        "release_notes": 20,
+        "threads": 10
+      },
+      "snippet_chars": 600
+    },
     "prompt": "versioned",
+    "query_rewrite": {
+      "enabled": false,
+      "llm": {
+        "backend": "claude",
+        "effort": null,
+        "max_tokens": 2000,
+        "model": "claude-haiku-5-5",
+        "revision": null
+      }
+    },
+    "release_bullets": 0,
     "retriever": "bm25",
     "sources_per_list": {
       "docs": 3,
@@ -28,11 +56,11 @@
     "verdicts": {
       "abstained": 22,
       "correct": 21,
-      "incorrect": 56,
+      "incorrect": 55,
       "partial": 35
     }
   },
-  "labels_sha256": "7920004408160f0e8c9f21e2b72884ad0e5552a617569e687f1171611b46b9e9",
+  "labels_sha256": "1aff103509acf93394023ccdf5fd47a0ec051a2fff1e0bf9e138663db49619a2",
   "llm": {
     "backend": "mlx",
     "model": "mlx-community/Qwen3-4B-Instruct-2507-4bit",
@@ -40,32 +68,32 @@
     "temperature": 0
   },
   "name": "ans_base",
-  "rag_config_sha256": "d1fabb16aab0826d1c451284aed2479b9519601423c181744b35b3af931d8676",
+  "rag_config_sha256": "c0606aa356286f5be6298cbd0a0256b86aed51409476dd94c0d8978dd9a14a0f",
   "results": {
     "abstain_correct": {
       "ci95": [
-        0.488,
-        0.612
+        0.484,
+        0.608
       ],
-      "mean": 0.552,
+      "mean": 0.548,
       "n": 250
     },
     "abstain_precision": 0.5417,
     "abstained_answerable": {
       "ci95": [
-        0.1045,
-        0.2313
+        0.1053,
+        0.2256
       ],
-      "mean": 0.1642,
-      "n": 134
+      "mean": 0.1654,
+      "n": 133
     },
     "abstained_unanswerable": {
       "ci95": [
-        0.1552,
-        0.3017
+        0.1453,
+        0.2991
       ],
-      "mean": 0.2241,
-      "n": 116
+      "mean": 0.2222,
+      "n": 117
     },
     "cached": 250,
     "citation_valid": {
@@ -78,11 +106,11 @@
     },
     "cited_gold": {
       "ci95": [
-        0.2313,
-        0.3881
+        0.2331,
+        0.391
       ],
-      "mean": 0.306,
-      "n": 134
+      "mean": 0.3083,
+      "n": 133
     },
     "cited_gold_given_context": {
       "ci95": [
@@ -94,19 +122,19 @@
     },
     "gold_in_context": {
       "ci95": [
-        0.403,
-        0.5746
+        0.406,
+        0.5789
       ],
-      "mean": 0.4851,
-      "n": 134
+      "mean": 0.4887,
+      "n": 133
     },
     "judge_score": {
       "ci95": [
-        0.2276,
-        0.3507
+        0.2293,
+        0.3534
       ],
-      "mean": 0.2873,
-      "n": 134
+      "mean": 0.2895,
+      "n": 133
     },
     "llm_seconds_mean": 11.15,
     "n": 250,

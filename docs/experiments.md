@@ -315,6 +315,14 @@ doesn't depend on another output.
 
 # Phase 3: answer experiments
 
+> **Labels revised on 2026-11-14.** Every experiment below was decided, and its numbers are
+> reported, on the original labels (134 answerable, 116 not). Afterwards 8 label fixes, accepted
+> by a blind model adjudication, were applied (docs/labelling.md), leaving 133 answerable and 117
+> not. Every answer metric moved by at most 0.006, and every decision holds. On the revised labels:
+> ANS-8 vs the ANS-8b control +0.113 [+0.06, +0.17] gold in context and +0.113 [+0.06, +0.17]
+> judge; Opus vs the 4B model judge +0.113 [+0.06, +0.18]; ANS-10 vs ANS-8 judge
+> +0.045 [-0.00, +0.09], still not adopted. The current numbers are in the README and `reference/`.
+
 Every answer experiment runs on all 250 labelled questions: 134 answerable and 116 that the
 corpus can't answer. A question's own thread is always excluded from its sources. Metrics
 are deterministic and need no judge (`src/vllm_rag/evals/answers.py`):

@@ -749,6 +749,9 @@ def eval_adjudicate_fixes(
     proposals: Annotated[Path, typer.Option(help="Proposed fixes")] = Path(
         "reference/label_fix_proposals.json"
     ),
+    before: Annotated[Path, typer.Option(help="Labels the fixes were proposed against")] = Path(
+        "reference/labels_before_fixes.csv"
+    ),
     config: RagConfigOpt = Path("config/rag.yaml"),
     offline_llm: OfflineLLMOpt = False,
 ) -> None:
@@ -759,7 +762,7 @@ def eval_adjudicate_fixes(
 
     cfg = _rag(config)
     llm = make_llm(cfg.judge.adjudicate_llm, cfg.answer.cache_dir, offline_llm)
-    result = run_adjudication(cfg, llm, json.loads(proposals.read_text()))
+    result = run_adjudication(cfg, llm, json.loads(proposals.read_text()), before)
     typer.echo(json.dumps(result, indent=1))
     typer.echo(f"[llm-cache] {json.dumps(llm.stats)}")
     if result["unparsed"]:
