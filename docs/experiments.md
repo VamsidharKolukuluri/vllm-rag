@@ -753,6 +753,32 @@ the mechanism is verified offline (the fix line is shown for 69 instead of 51 of
 releases). A larger answer set would settle it. The code stays behind
 `answer.release_bullets` (0 = off).
 
+## ANS-10b: ANS-10 on a fresh question set (pre-registered, 2026-11-15)
+
+**Why:** ANS-10 came out exactly at the line on the 250 labelled questions (judge +0.049,
+CI lower bound 0.000). Re-testing on the same questions would only add noise-fitting, so the
+question is settled once, on questions no experiment has seen.
+
+**Fresh set.** 250 more eval candidates (issues/discussions created after the eval cutoff),
+drawn with the same stratified sampler from the candidates not already in the first set, seed
+20261115, written to `data/eval_fresh/`. They are labelled the same way as the first set:
+Claude labelling agents working from the corpus with `docs/labelling.md` as their guide,
+before any answer is generated on them. The labellers don't see any model answer.
+
+**Runs:** `fresh_claude_select` (ANS-8 config) and `fresh_claude_bullets` (ANS-10 config) on
+the fresh set, each run once; then the same judge (`claude-sonnet-5-5`, effort low).
+
+**Rule, fixed before labelling:**
+- **Primary, fresh set only:** the ANS-10 rule unchanged. Adopt ANS-10 if the judge score
+  rises with a paired-bootstrap CI excluding 0; or if "cited a gold source" rises with a CI
+  excluding 0 and the judge CI upper bound is ≥ 0. Otherwise ANS-8 stays recommended.
+- **Reported, not decisive:** the pooled 500-question comparison, and every other metric.
+- **Power, stated up front:** with about 130 answerable fresh questions, the CI is about as
+  wide as before (±0.05). If the true gain is the +0.05 seen first, this test excludes 0
+  only about half the time. A miss would mean "not shown", not "no effect".
+- **Budget:** about $15 of API spend (Opus answers dominate), within the $50 cap; the run
+  stops at the cap.
+
 ## ANS-8b: a context-size-matched control for ANS-8 (found in code review; pre-registered)
 
 **The problem.** An independent code review found that the ANS-8 comparison wasn't fully
