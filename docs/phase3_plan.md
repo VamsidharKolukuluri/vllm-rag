@@ -3,11 +3,13 @@
 **Status (2026-11-13): Phase 3 is complete.** Option C is built: one LLM interface with a
 local MLX backend (Qwen3-4B, pinned) and a Claude backend.
 - **All five steps are done.** Steps 1–3 cover the interface and cache, the answer evals plus
-  an LLM judge, and the version-aware rules. Step 4 has ten experiments (ANS-1..10 in
-  `docs/experiments.md`). Step 5 is the README summary with a recorded example.
-- **The recommended setup is Opus 5.5 with LLM source selection** (ANS-8).
+  an LLM judge, and the version-aware rules. Step 4 has ten experiments
+  (ANS-1..10), a control (ANS-8b) and a fresh-set re-test (ANS-10b), all in
+  `docs/experiments.md`. Step 5 is the README summary with a recorded example.
+- **The recommended setup is Opus 5.5 with LLM source selection and release notes shown as
+  their best-matching bullets** (ANS-8 + ANS-10, adopted after the fresh-set re-test ANS-10b).
 - **Two things are open, both needing a human:**
-  - decisions on the 14 label fixes proposed after the model audit;
+  - a check of the 8 label fixes applied after a blind model adjudication;
   - a blind judge check by a vLLM-literate grader.
 
 The rest of this file is the original proposal.

@@ -13,7 +13,7 @@ and what fixes it.
 
 ## Results at a glance
 
-All numbers are on **250 real GitHub issues filed after the corpus cutoff** (a held-out set:
+The main numbers are on **250 real GitHub issues filed after the corpus cutoff** (a held-out set:
 133 answerable from the corpus, 117 not), with paired bootstrap 95% CIs. Every number
 replays exactly from committed artifacts (`scripts/reproduce.sh`), with no model or API key.
 The labels include 8 fixes applied after a model audit (see Known gaps); every experiment
@@ -23,7 +23,19 @@ decision was made earlier, on the original labels, and none changes under the fi
 |---|---|---|---|---|
 | Qwen3-4B, local (ANS-3, default) | 0.53 | 0.26 | 0.21 | 0.18 |
 | Claude Opus 5.5, same sources (ANS-6) | 0.53 | 0.38 | 0.79 | 0.47 |
-| Opus 5.5 + LLM-selected sources (ANS-8, recommended) | **0.64** | **0.49** | 0.71 | 0.30 |
+| Opus 5.5 + LLM-selected sources (ANS-8) | 0.64 | 0.49 | 0.71 | 0.30 |
+| ANS-8 + release notes shown as their best-matching bullets (ANS-10, recommended) | **0.64** | **0.54** | 0.71 | 0.29 |
+
+**On a second, fresh set** of 250 questions (112 answerable), labelled before any answer ran
+and used once, to settle ANS-10 (ANS-10b):
+
+| setup | right source in context | judge score (answerable) | declines unanswerable | declines answerable (wrongly) |
+|---|---|---|---|---|
+| ANS-8 | 0.65 | 0.42 | 0.63 | 0.33 |
+| ANS-10 (recommended) | 0.65 | **0.52** | 0.60 | 0.27 |
+
+Retrieval holds up on new questions. Answer scores are lower than on the first set, which
+was also used for decisions, so read the first-set judge scores as somewhat optimistic.
 
 What the experiments showed (details in [docs/experiments.md](docs/experiments.md)):
 - **Structure beats models for retrieval.** Per-source result lists, a docs filter for the
@@ -40,9 +52,12 @@ What the experiments showed (details in [docs/experiments.md](docs/experiments.m
   the gain is unchanged (+0.113 on both).
 - **Not everything works, and the failures are logged.** More sources for the small model
   (ANS-4), a stricter abstention prompt (ANS-5) and a release-note-style query rewrite
-  (ANS-9, +0.015 recall, n.s.) were measured and rejected. Showing a release as its
-  best-matching bullets (ANS-10) moved the judge score from 0.49 to 0.54, with a CI lower bound
-  of exactly 0 (just below 0 on the revised labels), so by the pre-recorded rule it isn't adopted.
+  (ANS-9, +0.015 recall, n.s.) were measured and rejected.
+- **Showing the fix line, not just the right release, pays off.** Showing each release as its
+  3 best-matching bullets instead of its best 128-token chunk (ANS-10) came out exactly at the
+  line on the first set (judge +0.049, CI lower bound 0). Rather than re-test on the same
+  questions, it was re-run once on a fresh, pre-labelled set: judge +0.098 [+0.04, +0.16], and
+  the right release is named more often (+0.10). It is adopted.
 
 **What makes the numbers trustworthy:**
 - **Paired comparisons**, refused unless the eval items match.
@@ -79,7 +94,8 @@ And for a question the corpus can't answer (issue #22182, "docs site loads slowl
 - **Phase 1, corpus ingestion:** done.
 - **Phase 2, retrieval and its evals:** done.
 - **Phase 3, the answer layer:** done. That covers the answer evals, an LLM judge,
-  model-selected sources and a model audit of the labels.
+  model-selected sources, release bullets (adopted after a fresh-set re-test) and a model
+  audit of the labels.
 - **Open:**
   - The user's check of the 8 applied label fixes, which a blind model adjudication accepted.
   - A blind check of the judge by a vLLM-literate grader.
@@ -217,7 +233,7 @@ The biggest wins came from structure, not models:
 uv sync --extra local               # local model via MLX (Apple silicon); or --extra claude
 uv run vllm-rag ask "Why does Qwen2.5-VL crash with --enforce-eager on 0.9.0?" --show-sources
 uv run vllm-rag ask "..." --version 0.10.1                    # answer for a stated version
-uv run vllm-rag ask "..." --config config/experiments/answer_claude_select.yaml  # recommended: Claude + source selection
+uv run vllm-rag ask "..." --config config/experiments/answer_claude_bullets.yaml  # recommended: Claude + source selection + release bullets
 uv run vllm-rag llm-spend                                     # estimated API spend so far, vs the $50 cap
 ```
 
@@ -234,6 +250,10 @@ uv run vllm-rag llm-spend                                     # estimated API sp
   `claude-haiku-5-5` sees about 40 candidates (10 docs pages, 10 threads, 20 releases), each
   with a short excerpt, and picks the ones likely to hold the fix. The selection is topped up
   to the same 8 sources. This is ANS-7/8, and it's on in the recommended Claude config.
+- **Release bullets** (`rag/release_view.py`, `answer.release_bullets`): a release-notes
+  source is shown as its 3 bullets that best match the question (BM25 within that release,
+  each prefixed by its section heading) instead of its best chunk, both to the selector and to
+  the answer model. This is ANS-10, on in the recommended config.
 
 **LLM backends** (`llm/`):
 - **`mlx`** runs a pinned Qwen3-4B-Instruct (4-bit) locally with greedy decoding.
@@ -282,7 +302,7 @@ retrieval and prompt; ANS-7/8 add LLM source selection to each. "Judge" is the L
 | ANS-7 4B + LLM-selected sources | 0.57 | 0.18 | 0.08 | 0.64 | 0.38 | 0.46 | 0.31 | reported (needs API) |
 | ANS-8b control: ANS-6 with every item filled to 8 sources | 0.66 | 0.79 | 0.46 | 0.53 | 0.42 | 0.45 | 0.38 | control |
 | ANS-8 Opus + LLM-selected sources | 0.70 | 0.71 | 0.30 | 0.64 | 0.53 | 0.59 | 0.49 | adopted for Claude |
-| ANS-10 ANS-8 + release shown as top-3 bullets | 0.71 | 0.71 | 0.29 | 0.64 | 0.57 | 0.62 | 0.54 | not adopted (judge CI touches 0) |
+| ANS-10 ANS-8 + release shown as top-3 bullets | 0.71 | 0.71 | 0.29 | 0.64 | 0.57 | 0.62 | 0.54 | adopted after a fresh-set re-test (ANS-10b) |
 
 What this says so far:
 - **Version metadata in the prompt** is what makes answers name the right release (0.38 vs 0.18).
@@ -297,7 +317,8 @@ What this says so far:
   context for only 53% of answerable questions, so better retrieval is the next lever.
 - **Source selection raises that ceiling.** A model picking the 8 sources from about 40
   candidates puts gold in context for 64%. Opus turns that into a judge score of 0.49
-  (from 0.38); the 4B model gains little (0.26 → 0.31, n.s.).
+  (from 0.38); the 4B model gains little (0.26 → 0.31, n.s.). Showing each release as its
+  best-matching bullets then lifts Opus to 0.54 here, and from 0.42 to 0.52 on the fresh set.
 - **The judge score is not human-validated.** It comes from `claude-sonnet-5-5`, a different
   model from the Opus answerer. The planned blind check against human grades was replaced
   by a non-expert review of the judge's verdicts on 30 answers. The reviewer changed none of
@@ -321,6 +342,10 @@ What this says so far:
   pending. Applying all 14 instead moves every headline number by at most 0.015
   (`scripts/label_sensitivity.sh`). No
   vLLM-literate human has audited the labels yet; see [docs/labelling.md](docs/labelling.md).
+- **The fresh set (ANS-10b) is model-labelled too** (`reference/labels_fresh.csv`), by the same
+  process, and hasn't had a model or human audit. Both arms of ANS-10b are scored against the
+  same labels, so a label error mostly affects both, though a wrong gold answer can still happen
+  to match one arm's answer better.
 - **The judge is spot-checked, not validated.** The planned blind human calibration
   (Cohen's κ ≥ 0.6) wasn't possible without a vLLM-literate grader. A non-expert reviewed the
   judge's verdicts on 30 answers and changed none. Treat judge scores as LLM-judged.
@@ -353,11 +378,13 @@ src/vllm_rag/ingest/
 src/vllm_rag/rag/            chunking, indexes (BM25/dense/RRF), query cleaning, reranking, build
 src/vllm_rag/rag/answer.py   numbered sources, prompts, citation + abstention parsing
 src/vllm_rag/rag/source_select.py  LLM source selection from a deeper pool (ANS-7/8)
+src/vllm_rag/rag/release_view.py   a release shown as its best-matching bullets (ANS-10)
 src/vllm_rag/llm/            LLM backends (MLX, Claude), response cache, export/import, spend cap
 src/vllm_rag/evals/          eval-set derivation, label sheet round trip, metrics + bootstrap,
                              runner, paired compare, answer evals
   judge.py                   LLM judge, blind grading sheet, Cohen's kappa
   audit_llm.py               model audit of the labels
+  adjudicate.py              blind model adjudication of proposed label fixes
 config/rag.yaml              Phase 2/3 config (pinned models, chunk sizes, retrieval, answers)
 config/experiments/          one small YAML diff per experiment (inherits rag.yaml)
 docs/corpus.md               corpus outputs, schema and per-source build rules

@@ -746,7 +746,8 @@ Paired vs ANS-8, n = 250 (134 answerable):
 
 Judge verdicts went from 50 correct / 31 partial / 12 incorrect to 57 / 30 / 8.
 
-**Decision: not adopted.** The judge CI's lower bound is exactly 0, so it doesn't exclude 0,
+**Decision at the time: not adopted** (superseded: re-tested once on a fresh set and adopted;
+see ANS-10b below). The judge CI's lower bound is exactly 0, so it doesn't exclude 0,
 and cited gold isn't significant either. ANS-8 stays the recommended setup. This is the most
 promising direction measured but not adopted: every point estimate moves the right way, and
 the mechanism is verified offline (the fix line is shown for 69 instead of 51 of 87 gold
@@ -778,6 +779,50 @@ the fresh set, each run once; then the same judge (`claude-sonnet-5-5`, effort l
   only about half the time. A miss would mean "not shown", not "no effect".
 - **Budget:** about $15 of API spend (Opus answers dominate), within the $50 cap; the run
   stops at the cap.
+
+### ANS-10b result: adopted
+
+**The fresh set.** 250 questions, labelled by five Claude agents before any answer ran
+(`reference/labels_fresh.csv`, committed first). One labeller cited releases whose notes don't
+name the fix; all five were told the first set's rule (a release is gold only if its notes list
+the fix) mid-run, and every row was re-checked against it. 112 are answerable, 138 not (first
+set: 134 / 116). Spend for both runs and the judge: $16.01.
+
+Paired, ANS-10 vs ANS-8, fresh set, n = 250 (112 answerable):
+
+| metric | ANS-8 | ANS-10 | Δ [95% CI] |
+|---|---|---|---|
+| **LLM judge, on answerable** | 0.420 | 0.518 | **+0.098 [+0.04, +0.16]** |
+| cited a gold source | 0.518 | 0.554 | +0.036 [−0.03, +0.10] |
+| names the gold version, when gold names one (n = 90) | | | **+0.100 [+0.02, +0.19]** |
+| gold in context | 0.652 | 0.652 | +0.000 [−0.06, +0.06] |
+| abstention correct (all) | 0.648 | 0.660 | +0.012 [−0.03, +0.06] |
+| false abstain, on answerable | | | −0.062 [−0.12, +0.01] |
+| abstains on unanswerable | | | −0.029 [−0.09, +0.04] |
+
+**Decision: adopted.** The judge CI excludes 0, which meets the primary rule.
+`config/experiments/answer_claude_bullets.yaml` is now the recommended Claude setup.
+
+What the judge score is made of (fresh set, verdict ANS-8 → ANS-10, answerable): 10 partial →
+correct, 6 abstained → correct, 2 abstained → partial, 1 incorrect → correct, 1 incorrect →
+partial; against 3 abstained → incorrect, 2 incorrect → abstained, and 4 downgrades (correct →
+partial, correct → abstained, partial → abstained, partial → incorrect). 83 are unchanged. Two of the partial →
+correct items were read by hand: on #21954 the bullet view surfaced the v0.10.2 entry, and
+ANS-10 named that release as the fix where ANS-8 described only today's behaviour; on #19056
+both named v0.11.0, and ANS-8 added a speculative v0.19.0 target. The mechanism matches the
+offline test: the fix line is shown, so the right release gets named (+0.10 on naming the gold
+version).
+
+**Reported, not decisive:**
+- **Pooled over both sets** (245 answerable): judge +0.069 [+0.033, +0.106].
+- **The cost:** ANS-10 answers more. False abstains fall (−0.062) and it declines slightly
+  fewer unanswerable questions (−0.029); neither is significant. Three questions it now gets
+  wrong were declined before.
+- **Generalisation of ANS-8 itself:** on the fresh set ANS-8 has gold in context 0.65 (first
+  set 0.64) but a judge score of 0.42 (first set 0.49) and abstention accuracy 0.65 (0.70).
+  Retrieval holds up on new questions; the answer-level numbers on the first set were
+  somewhat optimistic, as the README warned. The fresh set's labels also differ a little
+  (the release rule was applied strictly, and there are fewer answerable rows).
 
 ## ANS-8b: a context-size-matched control for ANS-8 (found in code review; pre-registered)
 
@@ -832,6 +877,11 @@ many" was wrong for 29 items in the baseline; it is corrected here and in
 - **Choosing sources from a deeper pool fixes much of the recall gap** (ANS-7/8). Gold in
   context rises from 0.52 to 0.63 at the same context size. Opus turns that into a judge
   score of 0.49 (from 0.37); the 4B model gains little.
+- **Showing the fix line inside a release helps further** (ANS-10, settled by ANS-10b on a
+  fresh set). Showing a release as its best-matching bullets lifts the judge score by about
+  0.1 on new questions, mostly by naming the release that holds the fix.
+- **The first set's answer scores are somewhat optimistic.** On the fresh set, retrieval
+  holds (gold in context 0.65) but ANS-8's judge score is 0.42, not 0.49.
 - **Correctness is LLM-judged, not yet human-validated.** See the deviation note in the
   judge section below.
 

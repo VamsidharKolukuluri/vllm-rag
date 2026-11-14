@@ -20,7 +20,7 @@ same_json() {
   echo "$3"
 }
 
-uv sync --frozen
+uv sync --frozen --inexact   # --inexact: keep optional extras (claude, local) already installed
 if [[ "${OFFLINE:-0}" == "1" ]]; then
   uv run vllm-rag ingest --offline all
 else
@@ -81,3 +81,17 @@ same_json data/eval/label_fix_adjudication_result.json reference/label_fix_adjud
 # ANS-9 stage 1 (query rewrite, retrieval only): replay the rewrites and compare.
 uv run vllm-rag eval rewrite-retrieval --offline-llm > /dev/null
 same_json data/eval/rewrite_retrieval_result.json reference/rewrite_retrieval_result.json "ANS-9 stage 1: matches reference"
+
+# ANS-10b: ANS-8 vs ANS-10 on a fresh 250-question set (data/eval_fresh/), drawn from the eval
+# candidates not in the first set and labelled before any answer ran. Replay and check exactly.
+F=config/experiments/fresh_rag.yaml
+[ -f data/eval_fresh/label_sheet.csv ] || uv run vllm-rag eval build-fresh-sheet > /dev/null
+uv run vllm-rag eval apply-labels reference/labels_fresh.csv --config "$F" > /dev/null
+uv run vllm-rag eval import-labels --config "$F" > /dev/null
+uv run vllm-rag eval import-llm-cache reference/llm_responses_fresh.jsonl.gz > /dev/null
+for name in fresh_claude_select fresh_claude_bullets; do
+  uv run vllm-rag eval answers --name "repro_$name" --config "config/experiments/$name.yaml" --offline-llm > /dev/null
+  uv run vllm-rag eval judge "repro_$name" --config "config/experiments/$name.yaml" --offline-llm > /dev/null
+  uv run vllm-rag eval verify-answers "repro_$name" --config "$F" \
+    --reference "reference/answers_fresh/${name}_summary.json"
+done
