@@ -64,11 +64,13 @@ for run in ans_base:experiments/answer_base ans_naive:experiments/answer_naive a
 done
 
 # Model audit of the labels (a second model checks a seeded sample; not the human audit):
-# rebuild the sample, replay the auditor's responses, and compare the agreement rates.
-[ -f data/eval/audit_sheet.csv ] || uv run vllm-rag eval audit-sample --n 30 > /dev/null
+# rebuild the sample, replay the auditor's responses, and compare the agreement rates. The
+# audits ran on the labels before the 2026-11-14 fixes, so they are rebuilt from those.
+[ -f data/eval/audit_sheet.csv ] ||
+  uv run vllm-rag eval audit-sample --n 30 --before reference/labels_before_fixes.csv > /dev/null
 uv run vllm-rag eval audit-llm --offline-llm > /dev/null
 same_json data/eval/audit_llm_result.json reference/audit_llm_result.json "label audit: matches reference"
-uv run vllm-rag eval audit-llm --full --offline-llm > /dev/null
+uv run vllm-rag eval audit-llm --full --before reference/labels_before_fixes.csv --offline-llm > /dev/null
 same_json data/eval/audit_llm_full_result.json reference/audit_llm_full_result.json "full label audit: matches reference"
 
 # Blind model adjudication of the proposed label fixes (Opus picks between the current and the

@@ -128,8 +128,8 @@ The re-run (only the 5 flip prompts changed) gave the same 14 decisions.
 
 **Status: applied, pending the user's check.** The 8 accepted fixes were applied with
 `uv run vllm-rag eval revise-labels reference/label_fix_decisions.json --reviewer ...`, and
-`scripts/rescore_after_relabel.sh` re-scored every run (69 new judge calls for the edited gold
-answers, $0.09). The original labels are in `reference/labels_before_fixes.csv`, which the
+`scripts/rescore_after_relabel.sh` re-scored every run (36 new judge verdicts for the edited gold
+answers, some replayed from the sensitivity check's cache; $0.09). The original labels are in `reference/labels_before_fixes.csv`, which the
 adjudication replay uses as its current side. The sensitivity table above was computed on the
 original labels; the script now compares the revised labels with all 14 fixes applied.
 

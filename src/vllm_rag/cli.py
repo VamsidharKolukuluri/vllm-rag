@@ -439,15 +439,18 @@ def eval_revise_labels(
         raise typer.Exit(1)
 
 
-def _audit_rows(cfg, n: int, labeller: str) -> list[dict[str, str]]:
-    from .evals.labels import build_audit_sheet, read_sheet
+def _audit_rows(cfg, n: int, labeller: str, before: Path | None = None) -> list[dict[str, str]]:
+    from .evals.labels import build_audit_sheet, overlay_labels, read_sheet
     from .ingest.schema import read_jsonl
 
+    rows = read_sheet(cfg.eval_dir / "label_sheet.csv")
+    if before is not None:  # the labels as they were when the audit ran
+        overlay_labels(rows, read_sheet(before))
     titles = {d["metadata"]["path"]: d["title"] for d in read_jsonl(cfg.corpus_dir / "docs.jsonl")}
     for name in ("issues", "discussions", "release_notes"):
         titles |= {r["id"]: r["title"] for r in read_jsonl(cfg.corpus_dir / f"{name}.jsonl")}
     return build_audit_sheet(
-        read_sheet(cfg.eval_dir / "label_sheet.csv"),
+        rows,
         {c["id"]: c for c in read_jsonl(cfg.corpus_dir / "eval_candidates.jsonl")},
         titles,
         n,
@@ -460,6 +463,9 @@ def _audit_rows(cfg, n: int, labeller: str) -> list[dict[str, str]]:
 def eval_audit_sample(
     n: Annotated[int, typer.Option(help="Rows to audit")] = 30,
     labeller: Annotated[str, typer.Option(help="Whose labels to audit (labelled_by)")] = "claude",
+    before: Annotated[
+        Path | None, typer.Option(help="Audit these labels (e.g. reference/labels_before_fixes.csv)")
+    ] = None,
     config: RagConfigOpt = Path("config/rag.yaml"),
 ) -> None:
     """Write data/eval/audit_sheet.csv: a seeded sample of model labels for a human to check."""
@@ -470,7 +476,7 @@ def eval_audit_sample(
     path = cfg.eval_dir / "audit_sheet.csv"
     if path.exists() and any(any(r.get(c, "").strip() for c in AUDIT_INPUTS) for r in read_sheet(path)):
         raise typer.BadParameter(f"{path} already has reviewer answers; move it away first")
-    rows = _audit_rows(cfg, n, labeller)
+    rows = _audit_rows(cfg, n, labeller, before)
     write_csv(path, rows, AUDIT_FIELDS)
     typer.echo(f"wrote {len(rows)} rows to {path}")
 
@@ -722,6 +728,9 @@ def eval_import_llm_cache(
 @eval_app.command("audit-llm")
 def eval_audit_llm(
     full: Annotated[bool, typer.Option(help="Audit every model-labelled row, not the sample")] = False,
+    before: Annotated[
+        Path | None, typer.Option(help="Audit these labels (e.g. reference/labels_before_fixes.csv)")
+    ] = None,
     config: RagConfigOpt = Path("config/rag.yaml"),
     offline_llm: OfflineLLMOpt = False,
 ) -> None:
@@ -736,7 +745,9 @@ def eval_audit_llm(
     cfg = _rag(config)
     llm = make_llm(cfg.judge.audit_llm, cfg.answer.cache_dir, offline_llm)
     if full:
-        write_csv(cfg.eval_dir / "audit_full_sheet.csv", _audit_rows(cfg, 10**9, "claude"), AUDIT_FIELDS)
+        write_csv(
+            cfg.eval_dir / "audit_full_sheet.csv", _audit_rows(cfg, 10**9, "claude", before), AUDIT_FIELDS
+        )
         result = run_audit_llm(cfg, llm, "audit_full_sheet.csv", "audit_llm_full")
     else:
         result = run_audit_llm(cfg, llm)

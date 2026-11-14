@@ -427,6 +427,15 @@ def apply_labels(
     return {"applied": applied, "unchanged": unchanged, "conflicts": conflicts, "unknown_ids": unknown}
 
 
+def overlay_labels(rows: list[dict[str, str]], labels: list[dict[str, str]]) -> None:
+    """Replace the label fields of `rows` with those in `labels` (by id), in place. Used to
+    rebuild the sheet as it was before revise-labels, so earlier model audits replay."""
+    by_id = {r["id"]: r for r in labels}
+    for r in rows:
+        if r["id"] in by_id:
+            r.update({k: by_id[r["id"]].get(k, "") for k in (*LABEL_FIELDS, "labelled_by")})
+
+
 def revise_labels(
     rows: list[dict[str, str]], proposals: list[dict[str, Any]], decisions: dict[str, str], reviewer: str
 ) -> dict[str, Any]:
