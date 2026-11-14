@@ -139,202 +139,13 @@ can't be undone, though. If someone edits an old comment after you build, a fres
 can differ. The raw cache (`data/cache/`) is the canonical input, so archive it alongside
 results whose exact reproduction matters.
 
-## Outputs (`data/corpus/`)
+## Corpus (`data/corpus/`)
 
-| File | One record per | Contents |
-|---|---|---|
-| `docs.jsonl` | unique (page, rendered content) | docs pages rendered at every pinned tag; `versions` lists all tags where the page is identical |
-| `release_notes.jsonl` | final GitHub Release | highlights + compacted PR list ("Fix X (#123)") |
-| `issues.jsonl` | resolved closed issue | question + noise-filtered thread + resolving PRs |
-| `discussions.jsonl` | answered discussion (accepted answer, or maintainer reply) | question + thread, answer marked |
-| `eval_candidates.jsonl` | issue/discussion created ≥ `eval.cutoff_date` | question, accepted answer, linked PRs, detected version, empty `label` block for hand-labelling |
-| `manifest.json` | — | config hash, snapshot date, tag commit shas, per-file record counts + sha256, per-source filter statistics |
-
-### Shared schema
-
-```jsonc
-{
-  "id": "issue:31624",            // stable: docs:{path}@{sha12} | release:{tag} | issue:{n} | discussion:{n}
-  "source_type": "issue",         // docs | release_notes | issue | discussion
-  "url": "https://github.com/vllm-project/vllm/issues/31624",
-  "title": "...",
-  "body": "...",                  // clean markdown, ready to chunk
-  "versions": ["0.30.0"],         // normalized, no "v"; see below
-  "created_at": "2025-08-01T10:00:00Z",
-  "updated_at": "2025-09-20T12:00:00Z",
-  "author_role": "user",          // maintainer | contributor | user | bot | null
-  "content_sha256": "…",          // sha256 of body
-  "metadata": { … }               // source-specific, see below
-}
-```
-
-Why this shape:
-- **Flat and shared.** Chunking, embedding, filtering and eval code never branch on source
-  type for common fields. Anything source-specific goes in `metadata`, so adding a source
-  doesn't change the schema.
-- **`versions` is a list** because one docs text can be valid for several releases and an
-  issue can mention several. Version-aware retrieval becomes a filter (`"0.30.0" in versions`)
-  rather than a separate index per version.
-- **Docs dates are tag dates.** For a docs record, `created_at`/`updated_at` are the commit
-  dates of the first and last pinned tag where that exact content appeared. Per-file git
-  history doesn't describe a page that's assembled from snippets.
-- **`author_role` instead of logins in the shared fields.** Role is what retrieval and evals
-  can use ("prefer maintainer answers"). Logins stay in `metadata` for traceability.
-- **JSONL, sorted by `id`, canonical JSON** (sorted keys, fixed separators). It diffs cleanly
-  and gives byte-identical outputs across reruns. Converting to Parquet later is a one-liner.
-
-`metadata` by source:
-- **docs**:
-  - `path`, `section`, `tags`, `includes` (snippet files resolved into the page)
-  - `missing_includes`
-  - `generated_reconstructed`: build-time blocks rebuilt from source (engine args)
-  - `generated_omitted`: build-time blocks that couldn't be rebuilt; see Known gaps
-- **release_notes**: `tag`, `prerelease_flag`, `compare_url`, `pr_refs`
-- **issue**:
-  - `number`, `author`, `labels`, `state_reason`, `was_stale`, `closed_at`
-  - `resolution` (`maintainer_answer | merged_pr | both`), `answer_confidence`
-    (`high | medium | low`, see below), `question`, `answer`
-  - `linked_prs[]`: `number`, `url`, `title`, `merged_at`, `via`, `fixed_in`, `body_excerpt`
-  - `closing_commit`, `detected_version`, `version_detections[]`, `fixed_in`
-  - `comments_total` / `comments_kept` / `comments_dropped` (counts per drop reason)
-- **discussion**: `number`, `author`, `category`, `labels`, `closed_at`, `state_reason`,
-  `answer_chosen_at`, `resolution` (`accepted_answer | maintainer_reply`), `answer_confidence`,
-  `question`, `answer`, `detected_version`, `version_detections`, comment counts
-
-## How each source is built
-
-### Docs
-vLLM's docs are MkDocs (since ~v0.9; earlier releases used Sphinx and are out of scope).
-For each pinned tag, `git archive` exports `docs/` from a blobless clone, plus every file the
-pages include. Each page is then rendered the way the site renders it:
-- **Snippets:** `pymdownx.snippets` includes (`--8<-- "path"`, `"path:section"`, line
-  ranges) are resolved recursively against the same tag. There are 334 includes in v0.33
-  alone, and many pull from Python source files.
-- **Admonitions and tabs:** admonitions (`!!! note`, `??? code`) and content tabs (`=== "pip"`)
-  become a bold label followed by the dedented body.
-- **Markup cleanup:** `attr_list` braces, HTML and front matter are removed.
-- **Links:** relative `.md` links become versioned docs URLs. `gh-file:`/`gh-pr:` schemes
-  become GitHub URLs at the same tag. Autorefs are flattened to text.
-- **Dedup:** pages are hashed with a version placeholder in their links, so identical pages
-  across tags collapse into one record.
-
-Generated sections (`api/`, `cli/`, `examples/`) and `*.inc.md` partials are excluded as
-standalone pages.
-
-**Engine arguments, rebuilt from source.** vLLM's engine-args reference (every
-`vllm serve` / `LLM(...)` flag) doesn't exist in the repo as markdown. The docs build
-generates it by importing vLLM. Since flags and defaults change between releases, it's one
-of the most version-sensitive pages, so `engine_args.py` rebuilds it statically with `ast`
-at each tag. Nothing is imported or executed:
-- **Flags:** `EngineArgs.add_cli_args` in `vllm/engine/arg_utils.py` gives every flag, its
-  argument group, and the config field it's bound to (`**model_kwargs["max_model_len"]`).
-- **Help, types and defaults:** the config dataclasses in `vllm/config/` provide each
-  field's type, default and attribute docstring. These docstrings are the same help text
-  vLLM shows.
-- **Choices:** `Literal[...]` aliases, including nested ones, become "possible choices".
-
-Coverage across the pinned tags is 222–251 flags per release, all of them bound to a
-resolvable config field or carrying explicit help. The per-tag numbers are in the manifest
-under `engine_args_reconstruction`. The page says it was reconstructed.
-
-### Release notes
-REST `GET /repos/vllm-project/vllm/releases`, final releases only, published on or before
-the snapshot. The tag format decides what counts as a pre-release: GitHub's `prerelease`
-flag is unreliable here (`v0.33.0rc3` isn't flagged).
-
-### Issues: what counts as "resolved"
-A closed issue is kept if, as of the snapshot, at least one of these holds:
-1. **A maintainer answered.** Maintainer means `author_association` is OWNER, MEMBER or
-   COLLABORATOR, or the login is listed in `.github/CODEOWNERS` at the pinned
-   `codeowners_tag`. Comments by the issue author don't count.
-   - **Why:** CODEOWNERS is pinned in git, so the maintainer set is reproducible. Org
-     membership drifts and can be private.
-   - **Why not CONTRIBUTOR:** it only means "has one merged commit" and is far too broad.
-     It's still recorded as its own role.
-   - **The answer itself:** the last maintainer comment before close that has at least 40
-     characters, so a trailing "Closing." doesn't shadow the real reply. Mention-only
-     comments (`cc @someone`) are never answers: they route the issue, they don't answer it.
-2. **A merged PR in vllm-project/vllm resolved it.** This is found via
-   `closedByPullRequestsReferences` (closing keywords and "Development" links) or the
-   `ClosedEvent.closer` (a PR, or a commit whose associated PR is merged).
-   - **Plain timeline cross-references are not used.** They include unmerged PRs and PRs
-     merged in forks: on #31624 the only "merged" cross-reference was a fork's PR #3.
-
-`state_reason` and the bot `stale` label (on about 7.3k closed issues) are recorded but not
-used to filter. Issues labelled `closed-as-slop` are dropped.
-
-**`answer_confidence`.** "A maintainer commented" doesn't always mean "a maintainer answered".
-Spot checks found triage comments ("No fixes have been proposed yet") and plans ("I am going
-to open a draft PR") kept as answers. Rather than guess with brittle text rules, every record
-says how much its resolution can be trusted:
-
-| value | issues | discussions |
-|---|---|---|
-| `high` | a merged PR resolved it | accepted answer |
-| `medium` | maintainer answer, closed as COMPLETED | maintainer reply, closed as RESOLVED |
-| `low` | maintainer answer, closed as NOT_PLANNED / stale | maintainer reply, discussion still open |
-
-Retrieval can weight or filter on it, and the eval pool carries it so labelling can start
-from the high-confidence rows. Phase 2 could add an LLM judge for the `low` bucket.
-
-`fixed_in`: each linked PR's merge commit is mapped to the first release containing it
-(`git tag --contains`), which gives you "fixed in v0.30.0" for version-aware answers.
-
-### Discussions
-The original plan was "discussions with an accepted answer", but **vLLM has accepted answers
-turned off in every discussion category** (`isAnswerable: false`, Q&A included). None of its
-489 discussions can have one, and `discussions(answered: true)` returns 0. Discussions
-therefore use two rules:
-1. an accepted answer, kept so the pipeline works on repos that enable it (`high`)
-2. otherwise, a maintainer reply from someone other than the asker, chosen the same way as
-   for issues
-
-New discussion activity stopped in 2025 when vLLM moved Q&A to discuss.vllm.ai. These records
-help with older-version questions, but none fall inside the eval window.
-
-### Noise filtering (`noise.py`)
-- **Dropped comments:**
-  - bots (`__typename == Bot`, `*[bot]`, known bot logins)
-  - "+1" / "same issue" / "any update?" pings
-  - "can I work on this?" claim spam. This is common on vLLM: one sampled issue had 15 of
-    25 comments like that. Maintainers and comments with code or PR links are exempt.
-- **Cleaned text:**
-  - `collect_env.py` dumps become a one-line summary (vLLM / PyTorch / CUDA / GPUs / OS)
-  - the issue-template checklist is removed
-  - tracebacks keep the header, the last 3 frames and the error line, with
-    `[... N frames truncated ...]` in between. vLLM's
-    `(EngineCore pid=…) ERROR … [core.py:700]` log prefixes are stripped first.
-  - log/CI blocks over 80 lines keep head, tail and error lines
-  - HTML comments and images are removed
-- Every drop is counted per reason in `metadata.comments_dropped`, and the totals are in
-  the manifest.
-
-### Version detection (`versions.py`)
-Patterns, highest confidence first:
-- `vLLM Version : X` from collect_env
-- `vllm==X`
-- `vllm/vllm-openai:vX`
-- `vllm X` / `vLLM vX` in the title or body
-
-Every candidate must resolve to a real release (from git tags up to the snapshot date), so
-"vllm 3.10" never becomes a version. Dev builds
-(`0.1.dev20051+g487ecf187`) are resolved through their git sha to the first release
-containing that commit, or marked `git-sha-after` (low confidence) for nightlies newer than
-every release. Each detection records `source`, `confidence` and `resolution`.
-
-### API usage, caching, rate limits
-- **REST:** responses are cached verbatim under `data/cache/http/` with ETags. Re-requests
-  are conditional, and a `304` doesn't count against the rate limit.
-- **GraphQL:** one query per page of 25 issues returns the issue, its comments, labels,
-  closing PRs and closer. Fetching the same data via REST timelines would cost 3+ calls per
-  issue. Each node is stored verbatim in `data/cache/graphql/{issues,discussions}/<n>.json`.
-- **Incremental runs:** fetching walks `updatedAt` newest-first and stops at the watermark
-  of the last *complete* crawl. Runs truncated with `--max-*` never advance the watermark.
-- **Rate limits:**
-  - primary limit: sleep until `x-ratelimit-reset`
-  - secondary limit: honour `retry-after`, otherwise exponential backoff from 60 s
-  - GraphQL `RATE_LIMITED`: handled the same way
-  - expensive queries: if a GraphQL page returns 502, the page size is halved and retried
+Phase 1 builds one JSONL file per source (docs at every pinned tag, release notes, resolved
+issues, answered discussions) plus the eval candidates and a manifest, all in one shared
+schema. What counts as a resolved issue, how docs are rendered (including the engine-args
+reference rebuilt from source), noise filtering, version detection and API caching are
+described in [docs/corpus.md](docs/corpus.md).
 
 ## Phase 2: retrieval and evals
 
@@ -510,7 +321,7 @@ What this says so far:
 - **Other build-time generated docs content** (metrics tables, attention-backend priority
   tables) still needs vLLM imported to produce. These blocks appear as
   `_[Build-time generated content omitted: …]_` and are listed in
-  `metadata.generated_omitted`. Engine args *are* rebuilt; see above.
+  `metadata.generated_omitted`. Engine args *are* rebuilt; see [docs/corpus.md](docs/corpus.md#docs).
 - **API reference** (mkdocstrings) isn't ingested.
 - **Discussions.** vLLM moved community Q&A to discuss.vllm.ai (Discourse) in 2025, so
   GitHub Discussions are small (489 total, none created after 2025) and have no accepted
@@ -543,6 +354,7 @@ src/vllm_rag/evals/          eval-set derivation, label sheet round trip, metric
   audit_llm.py               model audit of the labels
 config/rag.yaml              Phase 2/3 config (pinned models, chunk sizes, retrieval, answers)
 config/experiments/          one small YAML diff per experiment (inherits rag.yaml)
+docs/corpus.md               corpus outputs, schema and per-source build rules
 docs/experiments.md          experiment log: hypothesis, change, paired result, decision
 docs/labelling.md            labelling guide, provenance, and the label audits
 reference/                   committed manifests, eval/answer/audit summaries, model responses,
