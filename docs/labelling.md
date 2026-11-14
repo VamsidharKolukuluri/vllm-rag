@@ -99,7 +99,35 @@ under the revised labels:
 - ANS-8 vs ANS-6: gold in context +0.108 [+0.05, +0.17], judge +0.120 [+0.07, +0.17];
 - Opus vs the 4B model: judge +0.116 [+0.06, +0.18].
 
-**Status: the proposals are pending a human decision; no official label has changed.** To
+**Blind adjudication by a third model.** No vLLM-literate reviewer was available, so
+`uv run vllm-rag eval adjudicate-fixes` gives each of the 14 proposals to `claude-opus-5-5`
+(effort high). It sees the issue, the maintainers' reply, the resolution metadata, excerpts of
+every source either side cites, and the current and proposed labellings as "A" and "B" in a
+seeded random order. It isn't told which one is the proposal or why it was made, so it can't
+defer to it. A fix counts as approved only if Opus picks the proposed side; UNSURE keeps the
+current label. Result (`reference/label_fix_adjudication_result.json`, replayed by
+`scripts/reproduce.sh`; 19 calls with the re-run below, $0.41):
+
+| proposals | Opus picked the fix | Opus kept the current label |
+|---|---|---|
+| make unanswerable (5) | 1: #25502 | 4: #22126, #24620, #56797, #34993 |
+| rewrite the gold answer (9) | 7 | 2: #34545, #20806 |
+
+It mostly rejected the flips to unanswerable. In each case it pointed to a corpus source
+that does name the fix: v0.11.1 lists #25103, the PR that closed #24620; v0.31.0 lists
+#57432, the fix the maintainer named for #56797; #34969 records the revert behind #34993's
+CI failure. These are judgement calls (a tracker closed by its first step, a fix the
+maintainer only expected to work), and the adjudicator's reading is as defensible as the
+proposal's, so they stay answerable. On #34545 and #20806 the current answers keep facts
+the proposal dropped (the version mismatch, the source the maintainer closed the issue with).
+
+The first adjudication run had an instrument bug. A proposed "unanswerable" labelling still
+showed the old gold answer, which isn't scored on unanswerable rows, and Opus called that
+self-contradictory once (#56797). The fix shows "not used for unanswerable items" there.
+The re-run (only the 5 flip prompts changed) gave the same 14 decisions.
+
+**Status: the adjudicated decisions await the user's validation on the grading desk; no
+official label has changed yet.** To
 apply the approved ones, write `{id: "apply" | "keep"}` to a JSON file and run
 `uv run vllm-rag eval revise-labels decisions.json --reviewer <name>`, then
 `scripts/rescore_after_relabel.sh` (answers replay offline; only edited gold answers need new

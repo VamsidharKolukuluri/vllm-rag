@@ -679,7 +679,12 @@ def eval_export_llm_cache(
             keys |= {j["llm"]["cache_key"] for j in read_jsonl(judge) if j.get("llm")}
         keys |= {r["selection"]["cache_key"] for r in rows if r.get("selection")}  # source selection
         keys |= {r["rewrite"]["cache_key"] for r in rows if r.get("rewrite")}  # query rewrite
-    for audit in ("audit_llm.jsonl", "audit_llm_full.jsonl", "rewrite_retrieval.jsonl"):  # audits, ANS-9
+    for audit in (  # audits, ANS-9, label-fix adjudication
+        "audit_llm.jsonl",
+        "audit_llm_full.jsonl",
+        "rewrite_retrieval.jsonl",
+        "label_fix_adjudication.jsonl",
+    ):
         if (cfg.eval_dir / audit).exists():
             keys |= {a["llm"]["cache_key"] for a in read_jsonl(cfg.eval_dir / audit)}
     n = export_responses(cfg.answer.cache_dir, out, keys)
@@ -737,6 +742,28 @@ def eval_audit_llm(
         result = run_audit_llm(cfg, llm)
     typer.echo(json.dumps(result, indent=1))
     typer.echo(f"[llm-cache] {json.dumps(llm.stats)}")
+
+
+@eval_app.command("adjudicate-fixes")
+def eval_adjudicate_fixes(
+    proposals: Annotated[Path, typer.Option(help="Proposed fixes")] = Path(
+        "reference/label_fix_proposals.json"
+    ),
+    config: RagConfigOpt = Path("config/rag.yaml"),
+    offline_llm: OfflineLLMOpt = False,
+) -> None:
+    """Blind model adjudication of the proposed label fixes (not a human decision): writes
+    data/eval/label_fix_decisions.json for a reviewer to check before revise-labels."""
+    from .evals.adjudicate import run_adjudication
+    from .llm import make_llm
+
+    cfg = _rag(config)
+    llm = make_llm(cfg.judge.adjudicate_llm, cfg.answer.cache_dir, offline_llm)
+    result = run_adjudication(cfg, llm, json.loads(proposals.read_text()))
+    typer.echo(json.dumps(result, indent=1))
+    typer.echo(f"[llm-cache] {json.dumps(llm.stats)}")
+    if result["unparsed"]:
+        raise typer.Exit(1)
 
 
 @eval_app.command("rewrite-retrieval")

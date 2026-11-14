@@ -1,0 +1,73 @@
+{
+ "adjudicator": {
+  "backend": "claude",
+  "model": "claude-opus-5-5",
+  "effort": "high"
+ },
+ "kind": "blind model adjudication (not human)",
+ "n": 14,
+ "unparsed": 0,
+ "picked": {
+  "proposed": 8,
+  "current": 6,
+  "unsure": 0
+ },
+ "decisions": {
+  "issue:22126": {
+   "picked": "current",
+   "reason": "The maintainer could not reproduce the error on current vLLM, which points to an outdated install that fell back to the Transformers backend rather than an unresolved problem. supported_models.md documents that fallback path, and its model table is where native Glm4MoeForCausalLM support would be listed, although the excerpts provided do not show that entry."
+  },
+  "issue:24620": {
+   "picked": "current",
+   "reason": "The v0.11.1 release notes list \"Separate MLAAttention class from Attention (#25103)\", which is the PR that implements the issue's headline request. So the corpus documents the fix and the release that shipped it, and B's gold source and answer match that evidence; the later sub-goals (items 4\u20135) are follow-ups and don't make the core request unanswerable."
+  },
+  "issue:56797": {
+   "picked": "current",
+   "reason": "The maintainer names #57432 as the fix, and the v0.31.0 release notes list \"DSpark non-causal attention on FlashInfer (#57432)\" under DeepSeek-V4.1-Flash. That makes the release a citable corpus source for an upgrade answer, which supports B over A's \"unanswerable\"."
+  },
+  "issue:25502": {
+   "picked": "proposed",
+   "reason": "The cited attention_backends.md does not say that the Hopper FA3 build dropped tanh softcapping; its only softcapping note is about the Blackwell FA4 head_size=256 kernel. The cause (vllm-project/flash-attention PR #78 accidentally disabling softcapping) and the `VLLM_FLASH_ATTN_VERSION=2` workaround appear only in the maintainer's thread reply, so the corpus doesn't contain the answer."
+  },
+  "issue:34993": {
+   "picked": "current",
+   "reason": "issue:34969 reports the exact same failing test, Buildkite build 52432 and `num_decodes: 1, num_spec_decodes: 45` assertion, and was resolved by the revert in #34979 (v0.17.0). issue:34845 documents the underlying GDN fix for mixed decode/spec-decode batches in #34871 (v0.18.0), so the corpus does answer this issue."
+  },
+  "issue:20468": {
+   "picked": "proposed",
+   "reason": "Both cite the same releases, and these confirm Qwen3 EPLB (#20815) in v0.10.1 and Mixtral (#22842) and Hunyuan (#23078) in v0.11.0. B adds that the FP8-only error \"required adding unquantized FusedMoE support\", but that is only a question in the thread and no cited source states it, so it is invented."
+  },
+  "issue:25846": {
+   "picked": "proposed",
+   "reason": "Both cite release:v0.11.0, which lists \"[Optimization] Cache chat template result when processor fails to be loaded (#25341)\", the maintainer's fix, and A states exactly that. B adds an HF_HUB_OFFLINE=1 workaround that appears nowhere in the thread or the sources, so it is invented."
+  },
+  "issue:29869": {
+   "picked": "proposed",
+   "reason": "Both cite issue:29078, which supports OMP_NUM_THREADS=1 for torchvision preprocessing CPU contention. A adds that this \"made vLLM faster than SGLang here\", but the thread only shows the maintainer's suggestion with no user confirmation, so that claim is invented."
+  },
+  "issue:22293": {
+   "picked": "proposed",
+   "reason": "The v0.11.1 notes list the inductor combo kernel (#26682) and the custom CUDA QK Norm + RoPE kernel (#27165) as separate items, and fusions.md documents `enable_qk_norm_rope_fusion` as its own pass. B correctly calls that pass \"separate\", while A's wording runs the two together as a single RoPE fusion."
+  },
+  "issue:32755": {
+   "picked": "proposed",
+   "reason": "The maintainer only said the `--compilation-config` value was not valid JSON, and engine_args.md confirms the `-cc.mode=3` / `-cc='{\"mode\":3}'` shorthand; A stays within that evidence. B adds claims that appear nowhere in the thread or the cited excerpt: that the flag is not required, that mode 3 is the default, and a specific \"expected one argument\" error."
+  },
+  "issue:34545": {
+   "picked": "current",
+   "reason": "The maintainer's install recipe pins vllm==0.14.0 to go with vllm-omni 0.14.0, and the cited gold issue:35252 says the vllm-omni and vllm versions must match. B states this version mismatch (0.15.0 vs 0.14.0), while A leaves it out even though it cites that same source."
+  },
+  "issue:19083": {
+   "picked": "proposed",
+   "reason": "The maintainer only said \"Perhaps the issue is from chat template detection,\" and B keeps that hedge while A states the auto-detection cause as fact. Both give the same `--chat-template-content-format string` fix and cite the same sources, and issues 16583 and 20796 do point to the `<|AUDIO|>` placeholder. B's word \"fixed\" for those threads is somewhat overstated, but it is the smaller error."
+  },
+  "issue:28060": {
+   "picked": "proposed",
+   "reason": "Both labellings cite the same sources, but B claims the fork \"lacked headdim-32\". That contradicts the error itself (\"headdim not being a multiple of 32\", which 32 satisfies) and isn't supported by the thread. A sticks to the maintainer's explanation (fork first, upstream fallback only for unsupported head sizes, buggy detection) plus the v0.12.0 #28763 fix."
+  },
+  "issue:20806": {
+   "picked": "current",
+   "reason": "The maintainer closed this issue by pointing to issue 21601. That thread shows medgemma-27b-it already ran on vLLM, and its fix was transformers 4.52 or >=4.53.3, so issue:21601 belongs in the gold sources and its fix in the answer. B drops the very source the maintainer cited."
+  }
+ }
+}

@@ -113,6 +113,10 @@ class JudgeConfig(BaseModel):
     audit_llm: LLMConfig = LLMConfig(
         backend="claude", model="claude-sonnet-5-5", revision=None, effort="medium", max_tokens=6000
     )
+    # blind adjudication of the proposed label fixes (eval adjudicate-fixes)
+    adjudicate_llm: LLMConfig = LLMConfig(
+        backend="claude", model="claude-opus-5-5", revision=None, effort="high", max_tokens=8000
+    )
 
 
 class RagConfig(BaseModel):

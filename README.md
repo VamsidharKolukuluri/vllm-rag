@@ -79,7 +79,7 @@ And for a question the corpus can't answer (issue #22182, "docs site loads slowl
 - **Phase 3, the answer layer:** done. That covers the answer evals, an LLM judge,
   model-selected sources and a model audit of the labels.
 - **Open:**
-  - A human decision on 14 label fixes proposed after the audit.
+  - A human check of the 8 label fixes a blind model adjudication accepted.
   - A blind check of the judge by a vLLM-literate grader.
 
 ## Quickstart
@@ -311,8 +311,10 @@ What this says so far:
   Claude model audited all 250 and agrees with 97% of the answerable calls, 91% of the gold
   sources and 90% of the scored gold answers. It flagged 18 labels. I checked each against
   the corpus: 4 flags were the auditor's errors, and 14 fixes are proposed in
-  `reference/label_fix_proposals.json`, pending a human decision (`eval revise-labels`, then
-  `scripts/rescore_after_relabel.sh`). Applying all 14 in a scratch copy moves every headline
+  `reference/label_fix_proposals.json`. A blind third-model adjudication (Opus, shown the
+  current and proposed labels as unmarked A/B) accepted 8 and kept the current label on 6;
+  those decisions await a human check before `eval revise-labels` and
+  `scripts/rescore_after_relabel.sh`. Applying all 14 in a scratch copy moves every headline
   number by at most 0.015, and no conclusion changes (`scripts/label_sensitivity.sh`). No
   vLLM-literate human has audited the labels yet; see [docs/labelling.md](docs/labelling.md).
 - **The judge is spot-checked, not validated.** The planned blind human calibration

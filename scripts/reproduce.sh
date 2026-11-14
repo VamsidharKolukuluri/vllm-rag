@@ -71,6 +71,11 @@ same_json data/eval/audit_llm_result.json reference/audit_llm_result.json "label
 uv run vllm-rag eval audit-llm --full --offline-llm > /dev/null
 same_json data/eval/audit_llm_full_result.json reference/audit_llm_full_result.json "full label audit: matches reference"
 
+# Blind model adjudication of the proposed label fixes (Opus picks between the current and the
+# proposed labelling, shown as A/B in a seeded order): replay and compare.
+uv run vllm-rag eval adjudicate-fixes --offline-llm > /dev/null
+same_json data/eval/label_fix_adjudication_result.json reference/label_fix_adjudication_result.json "label-fix adjudication: matches reference"
+
 # ANS-9 stage 1 (query rewrite, retrieval only): replay the rewrites and compare.
 uv run vllm-rag eval rewrite-retrieval --offline-llm > /dev/null
 same_json data/eval/rewrite_retrieval_result.json reference/rewrite_retrieval_result.json "ANS-9 stage 1: matches reference"
