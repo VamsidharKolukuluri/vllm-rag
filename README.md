@@ -343,7 +343,9 @@ What this says so far:
   (`scripts/label_sensitivity.sh`). No
   vLLM-literate human has audited the labels yet; see [docs/labelling.md](docs/labelling.md).
 - **The fresh set (ANS-10b) is model-labelled too** (`reference/labels_fresh.csv`), by the same
-  process, and hasn't had a model or human audit. Both arms of ANS-10b are scored against the
+  process. The same model audit agrees with 94% of its answerable calls, 90% of its gold sources
+  and 91% of its scored gold answers; dropping the flagged questions leaves the ANS-10b result
+  unchanged (+0.105). No human has audited it. Both arms of ANS-10b are scored against the
   same labels, so a label error mostly affects both, though a wrong gold answer can still happen
   to match one arm's answer better.
 - **The judge is spot-checked, not validated.** The planned blind human calibration

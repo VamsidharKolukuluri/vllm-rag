@@ -95,3 +95,6 @@ for name in fresh_claude_select fresh_claude_bullets; do
   uv run vllm-rag eval verify-answers "repro_$name" --config "$F" \
     --reference "reference/answers_fresh/${name}_summary.json"
 done
+# Model audit of the fresh labels (same auditor and rubric as the first set): replay and compare.
+uv run vllm-rag eval audit-llm --full --config "$F" --offline-llm > /dev/null
+same_json data/eval_fresh/audit_llm_full_result.json reference/audit_llm_fresh_result.json "fresh-set label audit: matches reference"

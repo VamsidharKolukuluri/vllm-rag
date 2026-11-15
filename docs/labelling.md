@@ -133,6 +133,19 @@ answers, some replayed from the sensitivity check's cache; $0.09). The original 
 adjudication replay uses as its current side. The sensitivity table above was computed on the
 original labels; the script now compares the revised labels with all 14 fixes applied.
 
+## The fresh set (ANS-10b)
+
+A second set of 250 questions (`data/eval_fresh/`, `uv run vllm-rag eval build-fresh-sheet`)
+was drawn on 2026-11-15 from eval candidates not in the first set, with the same stratified
+sampler (seed 20261115). Five Claude labelling agents labelled it with this guide before any
+answer ran (`reference/labels_fresh.csv`, 112 answerable). Mid-run, one agent turned out to
+cite releases whose notes don't name the fix; all five were given the first set's rule (a
+release is gold only if its notes list the fix) and re-checked every row. The model audit
+above, run on all 250 rows, agrees with 0.94 of the answerable calls, 0.90 of the gold sources
+and 0.91 of the scored gold answers (`reference/audit_llm_fresh_result.json`). None of its
+flags were acted on: the set was used once, for ANS-10b, and that result holds without the
+flagged rows (docs/experiments.md).
+
 ## Workflow
 
 ```bash

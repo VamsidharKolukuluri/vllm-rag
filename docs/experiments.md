@@ -813,6 +813,12 @@ both named v0.11.0, and ANS-8 added a speculative v0.19.0 target. The mechanism 
 offline test: the fix line is shown, so the right release gets named (+0.10 on naming the gold
 version).
 
+**Label check, after the decision.** The same model audit as the first set
+(`claude-sonnet-5-5`, all 250 rows, $1.74; `reference/audit_llm_fresh_result.json`) agrees
+with 0.94 of the answerable calls (first set 0.97), 0.90 of the gold sources (0.91) and 0.91
+of the gold answers on answerable rows (0.90). Dropping the 12 answerable questions it flags
+leaves the result unchanged: judge +0.105 [+0.045, +0.175] on the other 100.
+
 **Reported, not decisive:**
 - **Pooled over both sets** (245 answerable): judge +0.069 [+0.033, +0.106].
 - **The cost:** ANS-10 answers more. False abstains fall (−0.062) and it declines slightly
