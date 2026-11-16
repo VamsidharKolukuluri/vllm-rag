@@ -71,24 +71,30 @@ What the experiments showed (details in [docs/experiments.md](docs/experiments.m
   same 250 questions. Few changes were adopted, all by pre-recorded rules, but treat the
   absolute numbers as somewhat optimistic.
 
-### Example (recorded run, Opus + selected sources)
+### Example (recorded run, recommended setup: ANS-10)
 
 > **Question** (issue #19173, user on vLLM 0.8.5): *AttributeError: 'PosixPath' object has no
 > attribute 'startswith' when loading a model.*
 >
-> **Answer:** **Upgrade to vLLM v0.10.1 or later.** That release includes "[Bugfix] GGUF: fix
-> AttributeError: 'PosixPath' object has no attribute 'startswith'" (#21579) [7]. Your
-> version, 0.8.5, does not have this fix. […] The fix is listed specifically for **GGUF**
-> model loading [7]. If you aren't loading a GGUF model, the sources don't confirm this fix
-> applies to your case. […]
+> **Answer:** **The v0.10.1 release fixes this error for GGUF models, so upgrade from 0.8.5 to
+> v0.10.1 or newer.** The release notes list "[Bugfix] GGUF: fix AttributeError: 'PosixPath'
+> object has no attribute 'startswith' (#21579)" [7].
 >
-> Sources: 8 given (3 docs pages, 3 issues, 2 releases); [7] = release notes v0.10.1, which
-> is the gold source.
+> That fix is GGUF-specific. If your model isn't GGUF, the sources don't confirm it covers
+> your case.
+>
+> **Possible workaround on 0.8.5 (unconfirmed):** pass the model and tokenizer as plain strings
+> rather than `pathlib.Path` objects, e.g. `LLM(model=str(path))`. […] That this also fixes the
+> `PosixPath` case is my inference from those reports, not something the sources state.
+>
+> Sources: 8 given (3 docs pages, 3 issues, 2 releases); [7] = release notes v0.10.1, shown as
+> its best-matching bullets, which is the gold source. Judge verdict: correct.
 
 And for a question the corpus can't answer (issue #22182, "docs site loads slowly"):
 
-> `INSUFFICIENT_CONTEXT: None of the sources cover how fast the vLLM documentation website
-> loads, so there is no reported cause or fix for the slowdown.`
+> `INSUFFICIENT_CONTEXT: None of the sources cover how fast the vLLM documentation site loads
+> or why it might have slowed down; they deal only with inference performance and other doc
+> content.`
 
 **Status:**
 - **Phase 1, corpus ingestion:** done.
