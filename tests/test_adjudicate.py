@@ -66,3 +66,10 @@ def test_unanswerable_labelling_hides_a_stale_gold_answer():
     tail = p.split("Labelling A:" if proposed_first("issue:1", 0) else "Labelling B:")[1]
     n_block = tail.split("Labelling B:")[0].split("---")[0]
     assert "not used for unanswerable items" in n_block and "Upgrade" not in n_block
+
+
+def test_labelling_text_ignores_fields_the_prompt_does_not_show():
+    from vllm_rag.evals.adjudicate import _labelling
+
+    assert _labelling("X", CURRENT) == _labelling("X", {**CURRENT, "model_notes": "changed"})
+    assert _labelling("X", CURRENT) != _labelling("X", PROPOSED)

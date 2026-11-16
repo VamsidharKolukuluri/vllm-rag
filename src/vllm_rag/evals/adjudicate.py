@@ -10,6 +10,7 @@ the proposed labelling; UNSURE keeps the current label.
 
 from __future__ import annotations
 
+import logging
 import random
 import re
 from pathlib import Path
@@ -41,6 +42,8 @@ the evidence can't settle it, say UNSURE.
 Reply with exactly two lines:
 CHOICE: A | B | UNSURE
 REASON: <one or two sentences naming the evidence that decides it>"""
+
+log_ = logging.getLogger(__name__)
 
 _CHOICE = re.compile(r"(?im)^\W*choice\W*?:[\s*_]*(a|b|unsure)\b")
 _REASON = re.compile(r"(?im)^\W*reason\W*?:[\s*_]*(.+)$")
@@ -146,7 +149,7 @@ def run_adjudication(
 
     from ..ingest.schema import read_jsonl
     from .audit_llm import load_sources
-    from .labels import build_audit_sheet, overlay_labels, read_sheet
+    from .labels import LABEL_FIELDS, build_audit_sheet, overlay_labels, read_sheet
 
     sheet = read_sheet(cfg.eval_dir / "label_sheet.csv")
     if before is not None:
@@ -155,6 +158,9 @@ def run_adjudication(
     by_id = {r["id"]: r for r in patched}
     todo = [p for p in proposals if p.get("patch")]
     for p in todo:
+        bad = set(p["patch"]) - set(LABEL_FIELDS)
+        if bad:
+            raise ValueError(f"{p['id']}: patch has non-label fields {sorted(bad)}")
         by_id[p["id"]].update(p["patch"])
 
     questions = {c["id"]: c for c in read_jsonl(cfg.corpus_dir / "eval_candidates.jsonl")}
@@ -168,13 +174,24 @@ def run_adjudication(
         return {r["id"]: r for r in build_audit_sheet(sub, questions, titles, 10**9, cfg.seed, "claude")}
 
     cur, prop = rows(sheet), rows(patched)
+    for p in todo:
+        if p["id"] not in cur:
+            raise ValueError(f"{p['id']}: not a model-labelled row of the label sheet")
+        # the prompt shows answerable, gold sources and gold answer only; a patch that changes
+        # none of them would give identical A and B, and the pick would be a coin flip
+        if _labelling("X", cur[p["id"]]) == _labelling("X", prop[p["id"]]):
+            raise ValueError(f"{p['id']}: the patch doesn't change what the adjudicator is shown")
     sources = load_sources(cfg.corpus_dir)
     max_tokens = cfg.judge.adjudicate_llm.max_tokens
     log = [adjudicate(cur[p["id"]], prop[p["id"]], sources, llm, max_tokens, cfg.seed) for p in todo]
 
     (cfg.eval_dir / "label_fix_adjudication.jsonl").write_text("".join(json.dumps(e) + "\n" for e in log))
-    decisions = {e["id"]: e["decision"] for e in log}
-    (cfg.eval_dir / "label_fix_decisions.json").write_text(json.dumps(decisions, indent=1) + "\n")
+    decisions = json.dumps({e["id"]: e["decision"] for e in log}, indent=1) + "\n"
+    out = cfg.eval_dir / "label_fix_decisions.json"
+    if out.exists() and out.read_text() != decisions:  # don't overwrite a reviewer's edits
+        out = out.with_suffix(".new.json")
+        log_.warning("label_fix_decisions.json differs from this run; wrote %s instead", out.name)
+    out.write_text(decisions)
     result = {
         "adjudicator": llm.identity(),
         "kind": "blind model adjudication (not human)",
