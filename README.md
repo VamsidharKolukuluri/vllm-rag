@@ -102,9 +102,7 @@ And for a question the corpus can't answer (issue #22182, "docs site loads slowl
 - **Phase 3, the answer layer:** done. That covers the answer evals, an LLM judge,
   model-selected sources, release bullets (adopted after a fresh-set re-test) and a model
   audit of the labels.
-- **Open:**
-  - The user's check of the 8 applied label fixes, which a blind model adjudication accepted.
-  - A blind check of the judge by a vLLM-literate grader.
+- **Open:** a blind check of the judge by a vLLM-literate grader.
 
 ## Quickstart
 
@@ -344,8 +342,8 @@ What this says so far:
   current and proposed labels as unmarked A/B) accepted 8 and kept the current label on 6.
   The 8 are applied (`reference/label_fix_decisions.json`; the original labels are kept in
   `reference/labels_before_fixes.csv`) and every run was re-scored: numbers moved by at most
-  0.01, and every decision-time conclusion holds. The user's check of these decisions is
-  pending. Applying all 14 instead moves every headline number by at most 0.015
+  0.01, and every decision-time conclusion holds. I reviewed all 14 decisions and accepted
+  them on 2026-11-17. Applying all 14 instead moves every headline number by at most 0.015
   (`scripts/label_sensitivity.sh`). No
   vLLM-literate human has audited the labels yet; see [docs/labelling.md](docs/labelling.md).
 - **The fresh set (ANS-10b) is model-labelled too** (`reference/labels_fresh.csv`), by the same

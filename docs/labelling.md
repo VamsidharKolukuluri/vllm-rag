@@ -126,7 +126,8 @@ showed the old gold answer, which isn't scored on unanswerable rows, and Opus ca
 self-contradictory once (#56797). The fix shows "not used for unanswerable items" there.
 The re-run (only the 5 flip prompts changed) gave the same 14 decisions.
 
-**Status: applied, pending the user's check.** The 8 accepted fixes were applied with
+**Status: applied and reviewed.** I checked all 14 adjudications on the grading desk
+and accepted them unchanged on 2026-11-17. The 8 accepted fixes were applied with
 `uv run vllm-rag eval revise-labels reference/label_fix_decisions.json --reviewer ...`, and
 `scripts/rescore_after_relabel.sh` re-scored every run (36 new judge verdicts for the edited gold
 answers, some replayed from the sensitivity check's cache; $0.09). The original labels are in `reference/labels_before_fixes.csv`, which the
