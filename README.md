@@ -355,6 +355,14 @@ What this says so far:
 - **The judge is spot-checked, not validated.** The planned blind human calibration
   (Cohen's κ ≥ 0.6) wasn't possible without a vLLM-literate grader. A non-expert reviewed the
   judge's verdicts on 30 answers and changed none. Treat judge scores as LLM-judged.
+  To run the blind check on the recommended setup (fresh set, no judge output shown):
+
+  ```bash
+  uv run vllm-rag eval judge-sheet fresh_claude_bullets --config config/experiments/fresh_claude_bullets.yaml
+  # grade human_verdict (correct / partial / incorrect) in
+  # data/eval_fresh/answers/fresh_claude_bullets/judge_sheet.csv, then:
+  uv run vllm-rag eval judge-agreement fresh_claude_bullets --config config/experiments/fresh_claude_bullets.yaml
+  ```
 - **Other build-time generated docs content** (metrics tables, attention-backend priority
   tables) still needs vLLM imported to produce. These blocks appear as
   `_[Build-time generated content omitted: …]_` and are listed in
