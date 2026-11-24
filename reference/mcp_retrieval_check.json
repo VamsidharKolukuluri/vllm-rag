@@ -1,0 +1,27 @@
+{
+  "config": "config/rag.yaml",
+  "release_bullets": 3,
+  "items": 250,
+  "parity_with_recorded_ans3": {
+    "compared": 250,
+    "identical_sources": 250,
+    "mismatched_ids": []
+  },
+  "gold_in_context_search_vllm": {
+    "mean": 0.526,
+    "ci95": [
+      0.444,
+      0.609
+    ],
+    "n": 133
+  },
+  "gold_in_pool_search_vllm_candidates": {
+    "mean": 0.805,
+    "ci95": [
+      0.737,
+      0.872
+    ],
+    "n": 133
+  },
+  "mean_pool_size": 40.0
+}

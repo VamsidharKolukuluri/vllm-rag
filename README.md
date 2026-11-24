@@ -102,6 +102,8 @@ And for a question the corpus can't answer (issue #22182, "docs site loads slowl
 - **Phase 3, the answer layer:** done. That covers the answer evals, an LLM judge,
   model-selected sources, release bullets (adopted after a fresh-set re-test) and a model
   audit of the labels.
+- **Agent access (MCP):** done. The retrieval is served as tools to any MCP client (Claude
+  Code, Cursor, Codex, Gemini CLI...); see [Use it from a coding agent](#use-it-from-a-coding-agent-mcp).
 - **Open:** a blind check of the judge by a vLLM-literate grader.
 
 ## Quickstart
@@ -330,6 +332,42 @@ What this says so far:
   partial-vs-incorrect near misses. Read it as an LLM-judged score; the deviation is recorded in
   [docs/experiments.md](docs/experiments.md#answer-correctness-the-llm-judge-rules-fixed-before-any-judge-output).
 
+## Use it from a coding agent (MCP)
+
+`vllm-rag-mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server, so any
+MCP client (Claude Code, Claude Desktop, Cursor, VS Code, Codex, Gemini CLI) can look up
+version-specific vLLM answers while it works. The client is already an LLM, so the tools make
+**no LLM calls and need no API key**: they return the evaluated retrieval and let the agent
+answer, cite and decide whether to abstain.
+
+| tool | returns |
+|---|---|
+| `search_vllm(question, version?)` | the 8 sources the answer layer uses (per-source BM25, docs filtered to the user's version, releases as their best-matching bullets), each with its versions, fix release and an id |
+| `search_vllm_candidates(question, version?)` | a deeper pool of 40 candidates as 600-char excerpts, for the agent to pick from (ANS-7/8's source selection, with the agent as the selector) |
+| `read_vllm_source(source_id, max_chars?)` | a whole issue/discussion with its accepted answer and linked PRs, a release's notes, or a docs page |
+| `vllm_corpus_info()` | docs versions covered, release range, record counts and the snapshot date |
+| `ask_vllm(question, version?)` | only with `--answer-config`: the full answer pipeline with its own LLM (off by default so the server never spends API budget unasked) |
+
+```bash
+uv sync --extra mcp                       # after building the corpus and index (Quickstart)
+uv run vllm-rag-mcp --help
+# Claude Code picks up the repo's .mcp.json when started in this directory, or register it anywhere:
+claude mcp add vllm-rag -- uv run --directory "$PWD" --quiet --extra mcp vllm-rag-mcp
+```
+
+**Checked against the evals, with no model calls** (`scripts/mcp_retrieval_check.py`, result in
+[reference/mcp_retrieval_check.json](reference/mcp_retrieval_check.json)), on the 250 held-out
+questions through the tools' own code path:
+- `search_vllm` returns the **same sources, in the same order, as the recorded ANS-3 run for
+  250/250 questions**, so its gold-source rate is the published one: 0.53 [0.44, 0.61] of the
+  133 answerable.
+- `search_vllm_candidates` holds a gold source for **0.80 [0.74, 0.87]**. That is the ceiling
+  for an agent that reads the pool and picks; in ANS-8 a model picking 8 sources from this
+  same pool reached 0.64. The tools are built for that loop: search, then widen, then read.
+
+Not measured yet: end-to-end answer quality of an agent using these tools vs. the same agent
+without them. That needs paid agent runs on the eval set and is left for a budgeted follow-up.
+
 ## Known gaps
 - **`fixed_in` misses one kind of cherry-pick.** Patch-release cherry-picks are matched by
   the PR number in the commit subject (v4). The one known miss is #38083 in v0.18.1, which
@@ -393,12 +431,14 @@ src/vllm_rag/rag/            chunking, indexes (BM25/dense/RRF), query cleaning,
 src/vllm_rag/rag/answer.py   numbered sources, prompts, citation + abstention parsing
 src/vllm_rag/rag/source_select.py  LLM source selection from a deeper pool (ANS-7/8)
 src/vllm_rag/rag/release_view.py   a release shown as its best-matching bullets (ANS-10)
+src/vllm_rag/mcp_server.py   MCP server: retrieval tools for coding agents (vllm-rag-mcp)
 src/vllm_rag/llm/            LLM backends (MLX, Claude), response cache, export/import, spend cap
 src/vllm_rag/evals/          eval-set derivation, label sheet round trip, metrics + bootstrap,
                              runner, paired compare, answer evals
   judge.py                   LLM judge, blind grading sheet, Cohen's kappa
   audit_llm.py               model audit of the labels
   adjudicate.py              blind model adjudication of proposed label fixes
+.mcp.json                    registers the MCP server with Claude Code for this checkout
 config/rag.yaml              Phase 2/3 config (pinned models, chunk sizes, retrieval, answers)
 config/experiments/          one small YAML diff per experiment (inherits rag.yaml)
 docs/corpus.md               corpus outputs, schema and per-source build rules
@@ -408,6 +448,7 @@ reference/                   committed manifests, eval/answer/audit summaries, m
                              proposed label fixes
 scripts/reproduce.sh         one command: corpus -> index -> evals -> answers -> judge -> audit -> verify
 scripts/claude_runs.sh       the paid Claude steps, with the API key entered at a hidden prompt
+scripts/mcp_retrieval_check.py   MCP tools vs. the recorded evals (parity, gold in context/pool)
 scripts/rescore_after_relabel.sh  re-score every run after approved label fixes
 tests/                       pytest, mocked transport + fixtures, no network
 ```
