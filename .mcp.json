@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "vllm-rag": {
+      "command": "uv",
+      "args": ["run", "--quiet", "--extra", "mcp", "vllm-rag-mcp"]
+    }
+  }
+}

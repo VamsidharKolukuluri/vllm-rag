@@ -17,6 +17,7 @@ dependencies = [
 
 [project.scripts]
 vllm-rag = "vllm_rag.cli:app"
+vllm-rag-mcp = "vllm_rag.mcp_server:main"
 
 [project.optional-dependencies]
 claude = [
@@ -25,9 +26,13 @@ claude = [
 local = [
     "mlx-lm>=0.32.2",
 ]
+mcp = [
+    "mcp>=2.3",
+]
 
 [dependency-groups]
 dev = [
+    "mcp>=2.3",
     "pytest>=8.2",
     "ruff>=0.5",
 ]
