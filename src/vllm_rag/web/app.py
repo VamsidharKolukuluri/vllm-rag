@@ -188,7 +188,7 @@ class WebApp:
                 return {
                     **out,
                     "available": False,
-                    "reason": "Install the Claude extra: uv sync --extra claude.",
+                    "reason": "Answers need the Claude extra (uv sync --extra claude) and ANTHROPIC_API_KEY; retrieval needs neither.",
                 }
             if not os.environ.get("ANTHROPIC_API_KEY"):
                 return {
