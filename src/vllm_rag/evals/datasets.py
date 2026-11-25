@@ -316,15 +316,20 @@ def sheet_row(r: dict, stratum: str | None = None) -> dict:
     }
 
 
-def label_sheet_for_ids(candidates: list[dict], ids: list[str]) -> list[dict]:
+def label_sheet_for_ids(
+    candidates: list[dict], ids: list[str], strata: dict[str, str] | None = None
+) -> list[dict]:
     """The sheet rows for exactly these candidate ids, sorted by id: rebuilds the sheet a set of
     committed labels was made on, instead of re-sampling (which depends on the whole candidate
-    pool and so drifts when the corpus is rebuilt). Raises if an id is not a candidate."""
+    pool and so drifts when the corpus is rebuilt). `strata` gives the stratum each row was
+    sampled in (committed with the labels); without it the stratum is recomputed. Raises if an
+    id is not a candidate."""
     by_id = {c["id"]: c for c in candidates}
     missing = sorted(set(ids) - set(by_id))
     if missing:
         raise ValueError(f"{len(missing)} labelled ids are not eval candidates, e.g. {missing[:5]}")
-    return [sheet_row(by_id[i]) for i in sorted(set(ids))]
+    strata = strata or {}
+    return [sheet_row(by_id[i], strata.get(i) or None) for i in sorted(set(ids))]
 
 
 def build_label_sheet(candidates: list[dict], size: int, rng: random.Random) -> list[dict]:

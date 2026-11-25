@@ -373,7 +373,9 @@ def score_audit(rows: list[dict[str, str]], seed: int) -> dict[str, Any]:
 
 # ------------------------------------------------------- portable label files
 
-EXPORT_FIELDS = ["id", *LABEL_FIELDS, "labelled_by"]
+# `stratum` is the sampling stratum the row was drawn in: provenance kept with the labels, since
+# it can't be recomputed after a corpus rebuild changes a candidate's detected version
+EXPORT_FIELDS = ["id", *LABEL_FIELDS, "labelled_by", "stratum"]
 
 
 def _candidate_map(row: dict[str, str]) -> dict[str, str]:

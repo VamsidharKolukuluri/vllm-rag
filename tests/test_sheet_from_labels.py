@@ -40,6 +40,14 @@ def test_rows_for_ids_match_the_sampled_rows():
     assert label_sheet_for_ids(CANDS, list(reversed(ids))) == sampled  # same rows, sorted by id
 
 
+def test_rows_keep_the_stratum_they_were_sampled_in():
+    # issue:101 now has a detected version, so recomputing would put it in a "ver" stratum
+    assert label_sheet_for_ids(CANDS, ["issue:101"])[0]["stratum"] == "bug|high|ver"
+    rows = label_sheet_for_ids(CANDS, ["issue:101", "issue:102"], {"issue:101": "bug|high|nover"})
+    assert [r["stratum"] for r in rows] == ["bug|high|nover", "bug|high|nover"]  # as sampled; recomputed
+    assert rows[0]["detected_version"] == "0.9.0"  # the rest is the candidate's current data
+
+
 def test_rows_for_ids_refuses_unknown_ids():
     with pytest.raises(ValueError, match="not eval candidates"):
         label_sheet_for_ids(CANDS, ["issue:100", "issue:999"])

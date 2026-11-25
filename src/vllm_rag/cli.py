@@ -430,6 +430,7 @@ def eval_sheet_from_labels(
 ) -> None:
     """Write <eval_dir>/label_sheet.csv with the rows for exactly the ids in `src`, rebuilt from
     eval_candidates.jsonl instead of re-sampled, so committed labels apply in a fresh clone.
+    Each row keeps the stratum it was sampled in when `src` records it (export-labels does).
 
     Re-sampling (`build-sets`, `build-fresh-sheet`) depends on the whole candidate pool, so it
     can pick other questions than the ones that were labelled. A sheet that already has exactly
@@ -439,7 +440,8 @@ def eval_sheet_from_labels(
     from .ingest.schema import read_jsonl
 
     cfg = _rag(config)
-    ids = [r["id"] for r in (read_jsonl(src) if src.suffix == ".jsonl" else read_sheet(src))]
+    labels = read_jsonl(src) if src.suffix == ".jsonl" else read_sheet(src)
+    ids = [r["id"] for r in labels]
     sheet = cfg.eval_dir / "label_sheet.csv"
     if sheet.exists():
         existing = read_sheet(sheet)
@@ -450,7 +452,11 @@ def eval_sheet_from_labels(
             typer.echo(f"{sheet} has labels for other ids; move it away first", err=True)
             raise typer.Exit(1)
     try:
-        rows = label_sheet_for_ids(read_jsonl(cfg.corpus_dir / "eval_candidates.jsonl"), ids)
+        rows = label_sheet_for_ids(
+            read_jsonl(cfg.corpus_dir / "eval_candidates.jsonl"),
+            ids,
+            {r["id"]: r["stratum"] for r in labels if r.get("stratum")},  # as sampled
+        )
     except ValueError as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(1) from e
