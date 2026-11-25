@@ -104,6 +104,8 @@ And for a question the corpus can't answer (issue #22182, "docs site loads slowl
   audit of the labels.
 - **Agent access (MCP):** done. The retrieval is served as tools to any MCP client (Claude
   Code, Cursor, Codex, Gemini CLI...); see [Use it from a coding agent](#use-it-from-a-coding-agent-mcp).
+- **Web UI:** done. `vllm-rag serve` runs a local page to ask questions and browse the
+  recorded answers and results; see [Web UI](#web-ui).
 - **Open:** a blind check of the judge by a vLLM-literate grader.
 
 ## Quickstart
@@ -368,6 +370,70 @@ questions through the tools' own code path:
 Not measured yet: end-to-end answer quality of an agent using these tools vs. the same agent
 without them. That needs paid agent runs on the eval set and is left for a budgeted follow-up.
 
+## Web UI
+
+`vllm-rag serve` starts a local page on 127.0.0.1 for asking questions and seeing what the
+pipeline does. It calls the same code as the CLI and the MCP server, needs no extra
+dependencies (stdlib HTTP server, plain HTML/CSS/JS, no build step, nothing loaded from the
+internet) and works without an API key.
+
+![The Ask tab: sources grouped by type with version labels and fix releases, and a streamed answer](docs/web_ui_ask.png)
+
+- **Ask.** Type a question or paste an error, and optionally pick your vLLM version. The
+  sources appear as soon as retrieval finishes, grouped as docs at a release, past issues and
+  release notes. Each shows its version labels, BM25 score, link, and the release that fixed
+  it, flagged when that release is newer than yours. With `ANTHROPIC_API_KEY` set, the
+  recommended setup (ANS-10: Haiku picks the 8 sources, Opus answers) then streams its answer
+  token by token, with clickable citations, the release to upgrade to, or a decline when the
+  sources don't cover the question. Without a key the page is retrieval-only and says so.
+- **Recorded examples.** The recorded ANS-10 answers on the held-out and fresh sets, each with
+  the sources the model saw, its answer, the gold answer and the judge's verdict. They replay
+  from the committed model responses, so they need no key.
+- **Results.** The answer and retrieval tables, read from the committed `reference/` summaries.
+
+Steps, after the corpus and index exist (Quickstart, then `uv run vllm-rag index build`):
+
+```bash
+uv sync                               # the UI needs no extra
+uv run vllm-rag serve                 # prints: vllm-rag web UI: http://127.0.0.1:8765/
+# open http://127.0.0.1:8765/  (or add --open; --port to change the port; Ctrl+C to stop)
+```
+
+To fill the **Recorded examples** tab, replay the recorded runs once (offline, no key). For
+the held-out set:
+
+```bash
+uv run vllm-rag eval build-sets
+uv run vllm-rag eval apply-labels reference/labels.csv
+uv run vllm-rag eval import-labels
+uv run vllm-rag eval import-llm-cache reference/llm_responses.jsonl.gz
+uv run vllm-rag eval answers --name ans_claude_bullets --config config/experiments/answer_claude_bullets.yaml --offline-llm
+uv run vllm-rag eval judge ans_claude_bullets --offline-llm
+```
+
+`OFFLINE=1 scripts/reproduce.sh` does this for both sets (and verifies every number); the UI
+picks up its `repro_*` runs too.
+
+For streamed answers:
+
+```bash
+uv sync --extra claude
+export ANTHROPIC_API_KEY=...          # or put it in the gitignored .env
+uv run vllm-rag serve                 # --no-llm keeps it retrieval-only even with a key
+```
+
+Each question then costs one Haiku and one Opus call, cached in `data/llm_cache/` and counted
+against the `VLLM_RAG_BUDGET_USD` cap; asking the same question again replays from the
+cache. The server binds to loopback, answers only to `127.0.0.1`/`localhost` Host headers and
+accepts only JSON posts, so another website can't make it spend API budget.
+
+**How fast it is** (measured on an Apple M3 on 2026-11-25, warm server, 3 new questions):
+sources reach the page in 7–65 ms. With Claude, the selected sources follow in 1.8–5.1 s
+(the Haiku selection call) and the first answer token in 2.8–7.1 s (Opus thinks before it
+writes); full answers took 3.3–9.9 s. A question the cache has already seen comes back whole, in about 60 ms.
+
+![Recorded examples: a replayed ANS-10 answer with the judge's verdict and the gold answer](docs/web_ui_recorded.png)
+
 ## Known gaps
 - **`fixed_in` misses one kind of cherry-pick.** Patch-release cherry-picks are matched by
   the PR number in the commit subject (v4). The one known miss is #38083 in v0.18.1, which
@@ -432,6 +498,7 @@ src/vllm_rag/rag/answer.py   numbered sources, prompts, citation + abstention pa
 src/vllm_rag/rag/source_select.py  LLM source selection from a deeper pool (ANS-7/8)
 src/vllm_rag/rag/release_view.py   a release shown as its best-matching bullets (ANS-10)
 src/vllm_rag/mcp_server.py   MCP server: retrieval tools for coding agents (vllm-rag-mcp)
+src/vllm_rag/web/            local web UI (vllm-rag serve): stdlib server + static page, streamed answers
 src/vllm_rag/llm/            LLM backends (MLX, Claude), response cache, export/import, spend cap
 src/vllm_rag/evals/          eval-set derivation, label sheet round trip, metrics + bootstrap,
                              runner, paired compare, answer evals
