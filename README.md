@@ -412,7 +412,8 @@ uv run vllm-rag eval judge ans_claude_bullets --offline-llm
 ```
 
 `OFFLINE=1 scripts/reproduce.sh` does this for both sets (and verifies every number); the UI
-picks up its `repro_*` runs too.
+picks up its `repro_*` runs too. In a fresh clone these replay only 14 of the 250 questions
+for now: see the label-sheet entry under [Known gaps](#known-gaps).
 
 For streamed answers:
 
@@ -435,6 +436,14 @@ writes); full answers took 3.3–9.9 s. A question the cache has already seen co
 ![Recorded examples: a replayed ANS-10 answer with the judge's verdict and the gold answer](docs/web_ui_recorded.png)
 
 ## Known gaps
+- **A fresh clone can't rebuild the labelled set's question sheet.** `eval build-sets` samples
+  the label sheet from `eval_candidates.jsonl`, and on the current corpus (identical to
+  `reference/corpus_manifest.json`) it now picks a different 250 questions than the sheet the
+  labels in `reference/labels.csv` were made on: only 14 ids overlap. `eval apply-labels` then
+  exits 1 listing the unknown ids, so `scripts/reproduce.sh` stops there, and running the
+  remaining steps by hand replays only those 14 answers. Checkouts that kept their original
+  `data/eval/label_sheet.csv` are unaffected. A likely fix: build the sheet rows for the
+  labelled ids directly from the candidates instead of re-sampling.
 - **`fixed_in` misses one kind of cherry-pick.** Patch-release cherry-picks are matched by
   the PR number in the commit subject (v4). The one known miss is #38083 in v0.18.1, which
   was folded into commits with no PR number.
