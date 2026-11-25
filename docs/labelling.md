@@ -158,9 +158,11 @@ uv run vllm-rag eval export-labels           # labels only -> reference/labels.c
 ```
 
 **Where labels live.** The sheet lives under gitignored `data/` and contains users' issue
-text. The committed artifact is `reference/labels.csv`: ids and labels only, with `c<N>`
-refs resolved to real source tokens. `scripts/reproduce.sh` merges it back into a
-freshly built sheet.
+text. The committed artifact is `reference/labels.csv`: ids, labels and the stratum each row was
+sampled in, with `c<N>` refs resolved to real source tokens. `scripts/reproduce.sh` rebuilds the sheet rows for
+exactly those ids from `eval_candidates.jsonl` (`eval sheet-from-labels`; re-sampling with
+`build-sets` can pick other questions when the candidate pool changes) and merges the labels
+back in. The fresh set is rebuilt the same way from `reference/labels_fresh.csv`.
 
 `import-labels` lists every row that doesn't parse, with the reason. Blank rows are
 skipped, so a partial set works. Re-running `eval build-sets` never overwrites a sheet

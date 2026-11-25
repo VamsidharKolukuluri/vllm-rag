@@ -216,6 +216,7 @@ excluded from its results (leakage guard).
 
 ```bash
 uv run vllm-rag eval suggest-candidates   # pooled BM25 + dense + thread-linked candidate sources
+uv run vllm-rag eval sheet-from-labels    # the sheet rows for exactly the ids in reference/labels.csv
 uv run vllm-rag eval apply-labels         # merge reference/labels.csv into the sheet
 uv run vllm-rag eval import-labels        # validate -> data/eval/labelled.jsonl
 uv run vllm-rag eval audit-sample         # seeded sample of model labels for a human check
@@ -404,6 +405,7 @@ the held-out set:
 
 ```bash
 uv run vllm-rag eval build-sets
+uv run vllm-rag eval sheet-from-labels reference/labels.csv
 uv run vllm-rag eval apply-labels reference/labels.csv
 uv run vllm-rag eval import-labels
 uv run vllm-rag eval import-llm-cache reference/llm_responses.jsonl.gz
@@ -412,8 +414,7 @@ uv run vllm-rag eval judge ans_claude_bullets --offline-llm
 ```
 
 `OFFLINE=1 scripts/reproduce.sh` does this for both sets (and verifies every number); the UI
-picks up its `repro_*` runs too. In a fresh clone these replay only 14 of the 250 questions
-for now: see the label-sheet entry under [Known gaps](#known-gaps).
+picks up its `repro_*` runs too.
 
 For streamed answers:
 
@@ -425,7 +426,7 @@ uv run vllm-rag serve                 # --no-llm keeps it retrieval-only even wi
 
 Each question then costs one Haiku and one Opus call, cached in `data/llm_cache/` and counted
 against the `VLLM_RAG_BUDGET_USD` cap; asking the same question again replays from the
-cache. The server binds to loopback, answers only to `127.0.0.1`/`localhost` Host headers and
+cache. Closing the page mid-answer stops the model's stream. The server binds to loopback, answers only to `127.0.0.1`/`localhost` Host headers and
 accepts only JSON posts, so another website can't make it spend API budget.
 
 **How fast it is** (measured on an Apple M3 on 2026-11-25, warm server, 3 new questions):
@@ -436,14 +437,6 @@ writes); full answers took 3.3–9.9 s. A question the cache has already seen co
 ![Recorded examples: a replayed ANS-10 answer with the judge's verdict and the gold answer](docs/web_ui_recorded.png)
 
 ## Known gaps
-- **A fresh clone can't rebuild the labelled set's question sheet.** `eval build-sets` samples
-  the label sheet from `eval_candidates.jsonl`, and on the current corpus (identical to
-  `reference/corpus_manifest.json`) it now picks a different 250 questions than the sheet the
-  labels in `reference/labels.csv` were made on: only 14 ids overlap. `eval apply-labels` then
-  exits 1 listing the unknown ids, so `scripts/reproduce.sh` stops there, and running the
-  remaining steps by hand replays only those 14 answers. Checkouts that kept their original
-  `data/eval/label_sheet.csv` are unaffected. A likely fix: build the sheet rows for the
-  labelled ids directly from the candidates instead of re-sampling.
 - **`fixed_in` misses one kind of cherry-pick.** Patch-release cherry-picks are matched by
   the PR number in the commit subject (v4). The one known miss is #38083 in v0.18.1, which
   was folded into commits with no PR number.
