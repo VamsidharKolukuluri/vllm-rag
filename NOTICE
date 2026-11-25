@@ -29,4 +29,9 @@ Derived material in generated outputs (data/corpus/):
   source URL.
 
 The generated corpus is not redistributed in this repository; it is rebuilt from
-the public sources by running the pipeline.
+the public sources by running the pipeline. The only exception is a handful of
+GitHub API responses recorded as test fixtures (tests/fixtures/*.json and
+tests/fixtures/recorded/), which contain the text of a few vllm-project/vllm
+issues, discussions and release notes. As above, that text belongs to its
+authors and is used under GitHub's Terms of Service; each fixture keeps its
+source URL.
