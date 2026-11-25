@@ -3,8 +3,10 @@ LLM (no index, no network, no model calls)."""
 
 from __future__ import annotations
 
+import http.client
 import json
 import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -14,7 +16,7 @@ import pytest
 
 from vllm_rag.llm import LLMRequest, LLMResponse
 from vllm_rag.mcp_server import VllmRagTools
-from vllm_rag.web.app import WebApp, make_server
+from vllm_rag.web.app import Cancelled, WebApp, make_server
 
 from .test_mcp_server import StubRetriever
 
@@ -95,6 +97,8 @@ def ask(base: str, payload: dict) -> list[tuple[str, dict]]:
         raw = r.read().decode()
     events = []
     for block in raw.strip().split("\n\n"):
+        if block.startswith(":"):  # keep-alive comment
+            continue
         lines = dict(line.split(": ", 1) for line in block.split("\n"))
         events.append((lines["event"], json.loads(lines["data"])))
     return events
@@ -369,3 +373,45 @@ def test_results_come_from_the_committed_summaries(server):
     v4 = json.loads((REPO / "reference/v4_summary.json").read_text())["sets"]["labelled"]["results"]
     got = {r["setup"]: r["mrr@10"] for r in res["retrieval"]["rows"]}
     assert got["bm25|per_source+version"] == v4["bm25|per_source+version"]["mrr@10"]
+
+
+class SlowLLM(StreamingLLM):
+    """Streams 'tok ' every 10 ms for a long time; records whether it was cancelled."""
+
+    def __init__(self):
+        super().__init__()
+        self.cancelled = threading.Event()
+
+    def complete(self, req, on_text=None):
+        try:
+            for _ in range(1000):
+                on_text("tok ")
+                time.sleep(0.01)
+        except Cancelled:
+            self.cancelled.set()
+            raise
+        return LLMResponse(text="tok", model="fake-answerer", stop_reason="end_turn")
+
+
+def test_closing_the_event_stream_cancels_the_answer(corpus):
+    llm = SlowLLM()
+    app = WebApp(root=REPO, tools=VllmRagTools(StubRetriever(), corpus), answerer=(answer_retriever(), llm))
+    events = app.ask_events("OOM at startup")
+    for chunk in events:
+        if chunk.startswith(b"event: token"):
+            break
+    events.close()
+    assert llm.cancelled.wait(2)
+
+
+def test_a_disconnected_page_cancels_the_answer(server):
+    llm = SlowLLM()
+    _, base = server(answerer=(answer_retriever(), llm))
+    conn = http.client.HTTPConnection(base.removeprefix("http://"))
+    conn.request("POST", "/api/ask", json.dumps({"question": "OOM"}), {"Content-Type": "application/json"})
+    resp = conn.getresponse()
+    while b"event: token" not in resp.readline():
+        pass
+    resp.close()
+    conn.close()  # the browser tab went away mid-answer
+    assert llm.cancelled.wait(3)

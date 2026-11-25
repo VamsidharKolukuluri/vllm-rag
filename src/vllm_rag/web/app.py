@@ -32,7 +32,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.util import find_spec
 from pathlib import Path
-from queue import Queue
+from queue import Empty, Queue
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
@@ -124,6 +124,13 @@ def source_json(s: Any, user_version: str | None, cited: set[int] | None = None)
         "text": s.text[:4000],
         "cited": bool(cited and s.n in cited),
     }
+
+
+KEEPALIVE_S = 2.0  # an SSE comment this often while waiting, so a closed page is noticed
+
+
+class Cancelled(Exception):
+    """The page that asked went away: stop the answer call."""
 
 
 def sse(event: str, data: dict[str, Any]) -> bytes:
@@ -268,8 +275,13 @@ class WebApp:
 
         # the answer pipeline runs in a thread and pushes events through a queue as they happen
         events: Queue[tuple[str, dict[str, Any]] | None] = Queue()
+        # set when this generator is closed early (the browser disconnected): the callbacks then
+        # raise, which skips the answer call or closes its model stream mid-answer
+        cancel = threading.Event()
 
         def on_sources(srcs, resolved, how) -> None:
+            if cancel.is_set():
+                raise Cancelled
             timings["selected_ms"] = _ms(start)
             events.put(
                 (
@@ -287,6 +299,8 @@ class WebApp:
             )
 
         def on_text(delta: str | None) -> None:
+            if cancel.is_set():
+                raise Cancelled
             if delta is None:
                 events.put(("reset", {}))
                 return
@@ -317,6 +331,8 @@ class WebApp:
                         },
                     )
                 )
+            except Cancelled:
+                log.info("answer cancelled: the page disconnected")
             except Exception as e:  # API/budget errors: the sources already on the page stay useful
                 log.warning("answer failed: %s: %s", type(e).__name__, e)
                 events.put(("error", {"message": f"The answer model failed ({type(e).__name__}: {e})."}))
@@ -324,9 +340,19 @@ class WebApp:
                 events.put(None)
 
         threading.Thread(target=run, daemon=True).start()
-        while (item := events.get()) is not None:
-            yield sse(*item)
-        yield sse("done", {"timings": {**timings, "total_ms": _ms(start)}})
+        try:
+            while True:
+                try:
+                    item = events.get(timeout=KEEPALIVE_S)
+                except Empty:
+                    yield b": keep-alive\n\n"  # a write to a closed page fails here
+                    continue
+                if item is None:
+                    break
+                yield sse(*item)
+            yield sse("done", {"timings": {**timings, "total_ms": _ms(start)}})
+        finally:
+            cancel.set()  # a no-op once the answer is done
 
     # -- recorded runs ------------------------------------------------------------------------------
     def _eval_dir(self, cfg_path: Path) -> Path:
@@ -639,11 +665,15 @@ def make_handler(app: WebApp, allowed_hosts: set[str] | None) -> type[BaseHTTPRe
             self.send_header("Connection", "close")
             self.end_headers()
             self.close_connection = True
-            for chunk in app.ask_events(
+            events = app.ask_events(
                 str(body.get("question") or ""), body.get("version") or None, bool(body.get("use_llm", True))
-            ):
-                self.wfile.write(chunk)
-                self.wfile.flush()
+            )
+            try:
+                for chunk in events:
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+            finally:
+                events.close()  # on a disconnect this cancels the answer call
 
     return Handler
 
