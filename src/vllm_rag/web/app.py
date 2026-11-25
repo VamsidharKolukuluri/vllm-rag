@@ -429,7 +429,7 @@ class WebApp:
                     "version": e["item"].get("version") or e["question"].get("version"),
                     "answerable": e["item"].get("answerable"),
                     "abstained": e["item"].get("abstained"),
-                    "verdict": j.get("verdict") or ("abstained" if e["item"].get("abstained") else None),
+                    "verdict": _verdict(e["item"], j),
                 }
             )
         return {"name": name, "label": run["label"], "available": True, "dir": run["dir"], "items": rows}
@@ -474,6 +474,7 @@ class WebApp:
             "question": q.get("query"),
             "version": version,
             "answerable": it.get("answerable"),
+            "verdict": _verdict(it, j),
             "gold_answer": q.get("answer"),
             "answer": {
                 "text": it.get("answer") or "",
@@ -538,6 +539,15 @@ class WebApp:
             "retrieval": retrieval,
             "mcp_check": json.loads(mcp.read_text()) if mcp.exists() else None,
         }
+
+
+def _verdict(item: dict[str, Any], judge: dict[str, Any]) -> str | None:
+    """The judge grades answerable questions only; an unanswerable one is right iff declined."""
+    if judge.get("verdict"):
+        return judge["verdict"]
+    if item.get("answerable") is False:
+        return "declined_ok" if item.get("abstained") else "answered_unanswerable"
+    return "abstained" if item.get("abstained") else None
 
 
 def _type_from_id(rid: str) -> str:

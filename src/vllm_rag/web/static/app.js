@@ -320,7 +320,12 @@ for (const ex of EXAMPLES) {
 }
 
 /* ---------- recorded examples ---------- */
-const VERDICT = { correct: ["Correct", "ok"], partial: ["Partial", "warn"], incorrect: ["Incorrect", "bad"], abstained: ["Declined", ""] };
+const VERDICT = {
+  correct: ["Correct", "ok"], partial: ["Partial", "warn"], incorrect: ["Incorrect", "bad"],
+  abstained: ["Declined an answerable question", "warn"],
+  declined_ok: ["Correctly declined (not answerable)", "ok"],
+  answered_unanswerable: ["Answered an unanswerable question", "bad"],
+};
 async function initRecorded() {
   const runs = (state.status && state.status.recorded) || [];
   const sel = $("#rec-run");
@@ -373,7 +378,7 @@ async function selectRec(id) {
   const title = q.split("\n")[0];
   const rest = q.slice(title.length).trim();
   const num = id.split(":").pop();
-  const v = VERDICT[d.judge ? d.judge.verdict : d.answer.abstained ? "abstained" : ""] || ["Not judged", ""];
+  const v = VERDICT[d.verdict] || ["Not judged", ""];
   box.innerHTML = "";
   box.appendChild(h("div", { class: "rec-q card" },
     `<h2>${esc(title)}</h2><div class="badges">` +
@@ -382,7 +387,7 @@ async function selectRec(id) {
     `<span class="badge">${d.answerable ? "answerable from the corpus" : "not answerable from the corpus"}</span></div>` +
     (rest ? `<details><summary class="muted">Full question as asked</summary><pre>${esc(rest)}</pre></details>` : "")));
   const ans = h("article", { class: `answer card${d.answer.abstained ? " declined" : ""}` },
-    `<div class="answer-head"><h2>Recorded answer</h2><span class="pill ${v[1]}">Judge: ${esc(v[0])}</span></div><div class="md"></div>` +
+    `<div class="answer-head"><h2>Recorded answer</h2><span class="pill ${v[1]}">${d.judge ? "Judge: " : ""}${esc(v[0])}</span></div><div class="md"></div>` +
     `<div class="meta-line">${esc(d.answer.model || "")}${d.answer.selector ? ` · sources chosen by ${esc(d.answer.selector)}` : ""} · replayed from the recorded eval run</div>`);
   box.appendChild(ans);
   renderAnswer(d.answer, $(".md", ans));

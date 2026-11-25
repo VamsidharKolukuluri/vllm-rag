@@ -183,6 +183,8 @@ a.cite:hover { text-decoration: none; filter: brightness(.96); }
 .rec-list .vd { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .vd.correct { background: var(--ok); } .vd.partial { background: var(--warn); } .vd.incorrect { background: var(--bad); }
 .vd.abstained { background: transparent; border: 1.5px solid var(--muted); }
+.vd.declined_ok { background: transparent; border: 1.5px solid var(--ok); }
+.vd.answered_unanswerable { background: transparent; border: 1.5px solid var(--bad); }
 .rec-list .t { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .rec-q { padding: 14px 16px; margin-bottom: 14px; }
 .rec-q h2 { font-size: 16px; line-height: 1.35; }

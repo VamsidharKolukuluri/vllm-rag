@@ -340,6 +340,7 @@ def test_recorded_list_and_item(server, recorded):
     assert item["issue_url"] == "https://github.com/vllm-project/vllm/issues/200"
     assert item["answer"]["text"] == "Upgrade to v0.31.0 [2]." and item["gold_answer"] == "Fixed in v0.31.0."
     assert item["judge"]["verdict"] == "correct" and item["judge"]["model"] == "claude-sonnet-5-5"
+    assert item["verdict"] == "correct"
     srcs = item["sources"]
     assert [s["group"] for s in srcs] == ["docs", "threads", "release_notes"]
     assert (
@@ -415,3 +416,12 @@ def test_a_disconnected_page_cancels_the_answer(server):
     resp.close()
     conn.close()  # the browser tab went away mid-answer
     assert llm.cancelled.wait(3)
+
+
+def test_unanswerable_items_get_a_decline_verdict():
+    from vllm_rag.web.app import _verdict
+
+    assert _verdict({"answerable": False, "abstained": True}, {}) == "declined_ok"
+    assert _verdict({"answerable": False, "abstained": False}, {}) == "answered_unanswerable"
+    assert _verdict({"answerable": True, "abstained": True}, {}) == "abstained"
+    assert _verdict({"answerable": True, "abstained": False}, {"verdict": "partial"}) == "partial"
