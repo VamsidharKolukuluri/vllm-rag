@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -24,6 +25,7 @@ from ..evals.labels import SOURCE_GROUPS
 from ..evals.metrics import collapse_to_records
 from ..ingest.versions import VersionDetector, version_key
 from ..llm import LLM, LLMRequest
+from ..llm.base import OnText
 from .config import RagConfig
 from .indexes import BM25Index, ChunkStore, DenseIndex, rrf
 from .query import preprocess_query
@@ -81,6 +83,7 @@ class Source:
     versions: list[str]
     fixed_in: list[str]
     text: str
+    score: float | None = None  # the retriever's score in its own per-source list (display only)
 
 
 @dataclass
@@ -182,6 +185,7 @@ class SourceRetriever:
         self.rewriter: LLM | None = None  # set to enable answer.query_rewrite
         self._release_view = None
         self.last_rewrite: dict[str, Any] | None = None
+        self.last_scores: dict[int, float] = {}  # chunk index -> score from the last ranked_lists()
 
     @property
     def dense(self) -> DenseIndex:
@@ -227,6 +231,7 @@ class SourceRetriever:
         kind = self.cfg.answer.retriever
         qvec = self.dense.encode_queries([q])[0] if kind in ("dense", "hybrid") else None
         out = {}
+        self.last_scores = {}
         for group, sources in SOURCE_GROUPS.items():
             mask = self.store.mask(sources, filter_version)
             if kind == "bm25":
@@ -239,6 +244,7 @@ class SourceRetriever:
                 hits = rrf([lex, sem], r.candidates, r.rrf_k, r.fusion_weights)
             else:
                 raise ValueError(f"unknown answer.retriever {kind!r}")
+            self.last_scores.update(hits)
             out[group] = collapse_to_records([i for i, _ in hits], self.store.chunks, k or r.k)
         return out
 
@@ -337,6 +343,7 @@ class SourceRetriever:
                     versions=c["versions"],
                     fixed_in=self.fixed_in(c["record_id"]),
                     text=self.text_of(i, query),
+                    score=self.last_scores.get(i),
                 )
             )
         return out
@@ -348,13 +355,19 @@ def answer_question(
     question: str,
     version: str | None = None,
     exclude: set[str] | None = None,
+    on_sources: Callable[[list[Source], str | None, str], None] | None = None,
+    on_text: OnText | None = None,
 ) -> Answer:
+    """`on_sources(sources, version, how)` is called once the sources are fixed, before the answer
+    call; `on_text` streams the answer's text deltas (see llm.base.OnText). Both are for the web UI."""
     cfg = retriever.cfg.answer
     resolved, how = retriever.resolve_version(question, version)
     sources = retriever.sources(question, resolved, exclude)
+    if on_sources is not None:
+        on_sources(sources, resolved, how)
     system, user = build_prompt(question, sources, resolved, cfg.prompt)
     req = LLMRequest(system=system, user=user, max_tokens=cfg.llm.max_tokens)
-    resp = llm.complete(req)
+    resp = llm.complete(req, on_text=on_text) if on_text is not None else llm.complete(req)
     abstained = is_abstention(resp.text)
     cites = [] if abstained else parse_citations(resp.text)
     valid = {s.n for s in sources}

@@ -220,3 +220,55 @@ def test_budget_is_shared_by_several_models_in_one_run(tmp_path, monkeypatch):
     b.complete(LLMRequest(system="s", user="2", max_tokens=1))  # $8: now over
     with pytest.raises(BudgetExceeded):
         c.complete(LLMRequest(system="s", user="3", max_tokens=1))
+
+
+# -- streaming (web UI) ----------------------------------------------------------------------
+
+
+def _delta(text):
+    return types.SimpleNamespace(
+        type="content_block_delta", delta=types.SimpleNamespace(type="text_delta", text=text)
+    )
+
+
+def test_claude_streams_text_deltas(monkeypatch):
+    _fake_anthropic(monkeypatch, "end_turn", [_Block("thinking"), _Block("text", "Use --x [1].")])
+    thinking = types.SimpleNamespace(
+        type="content_block_delta", delta=types.SimpleNamespace(type="thinking_delta", thinking="hmm")
+    )
+    monkeypatch.setattr(
+        _Stream, "__iter__", lambda self: iter([thinking, _delta("Use --x"), _delta(" [1].")])
+    )
+    got = []
+    resp = ClaudeLLM(LLMConfig(backend="claude", model="claude-opus-5-5")).complete(REQ, on_text=got.append)
+    assert got == ["Use --x", " [1]."]  # text only, never thinking
+    assert resp.text == "Use --x [1]."
+
+
+def test_claude_stream_reset_on_retry(monkeypatch):
+    import httpx2
+
+    monkeypatch.setattr("vllm_rag.llm.base.time.sleep", lambda s: None)
+    _fake_anthropic(monkeypatch, "end_turn", [_Block("text", "ok")], failures=[httpx2.ReadTimeout("t")])
+    monkeypatch.setattr(_Stream, "__iter__", lambda self: iter([_delta("ok")]))
+    got = []
+    ClaudeLLM(LLMConfig(backend="claude", model="claude-opus-5-5")).complete(REQ, on_text=got.append)
+    assert got == [None, "ok"]  # None: discard what the dropped attempt streamed
+
+
+def test_cached_llm_streams_only_on_a_miss(tmp_path):
+    class Streaming(FakeLLM):
+        def complete(self, req, on_text=None):
+            if on_text:
+                on_text("answer ")
+                on_text("to q1")
+            return super().complete(req)
+
+    got = []
+    llm = CachedLLM(Streaming(), tmp_path)
+    assert llm.complete(REQ, on_text=got.append).text == "answer to q1"
+    assert got == ["answer ", "to q1"]
+    got.clear()
+    hit = llm.complete(REQ, on_text=got.append)
+    assert hit.cached and got == []  # a cache hit returns the whole answer at once
+    assert CachedLLM(FakeLLM(), tmp_path / "x").complete(REQ, on_text=got.append).text == "answer to q1"

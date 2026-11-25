@@ -10,10 +10,12 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import inspect
 import json
 import logging
 import os
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
@@ -28,6 +30,12 @@ class LLMRequest:
     system: str
     user: str
     max_tokens: int
+
+
+# Streaming callback: receives each text delta as it is generated, or None when a dropped call
+# restarts and what was streamed so far must be discarded. The final LLMResponse is authoritative
+# (e.g. a refusal returns empty text even if some text was streamed).
+OnText = Callable[[str | None], None]
 
 
 @dataclass
@@ -45,7 +53,9 @@ class LLM(Protocol):
         """Everything that changes the output besides the prompt (model, revision, params)."""
         ...
 
-    def complete(self, req: LLMRequest) -> LLMResponse: ...
+    def complete(self, req: LLMRequest) -> LLMResponse:
+        """Backends may also accept `on_text: OnText | None = None` to stream text deltas."""
+        ...
 
 
 class CacheMiss(RuntimeError):
@@ -120,7 +130,9 @@ class CachedLLM:
         payload = {"llm": self.inner.identity(), "request": asdict(req)}
         return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
-    def complete(self, req: LLMRequest) -> LLMResponse:
+    def complete(self, req: LLMRequest, on_text: OnText | None = None) -> LLMResponse:
+        """A cache hit returns at once without calling `on_text`; a miss streams through it when
+        the backend supports streaming."""
         key = self.key(req)
         path = self.cache_dir / key[:2] / f"{key}.json"
         if path.exists():
@@ -132,7 +144,10 @@ class CachedLLM:
             raise CacheMiss(f"no cached response for {key} and offline mode is on")
         self._check_budget()
         self.stats["misses"] += 1
-        resp = self.inner.complete(req)
+        if on_text is not None and "on_text" in inspect.signature(self.inner.complete).parameters:
+            resp = self.inner.complete(req, on_text=on_text)
+        else:  # no streaming support: the whole answer arrives at the end
+            resp = self.inner.complete(req)
         key = self.cache_dir.resolve()
         if key in _SPENT:
             _SPENT[key] += response_cost(asdict(resp))
@@ -198,7 +213,7 @@ class MLXLLM:
             self._loaded = load(self.cfg.model, revision=self.cfg.revision)
         return self._loaded
 
-    def complete(self, req: LLMRequest) -> LLMResponse:
+    def complete(self, req: LLMRequest, on_text: OnText | None = None) -> LLMResponse:
         from mlx_lm import stream_generate
         from mlx_lm.sample_utils import make_sampler
 
@@ -211,6 +226,8 @@ class MLXLLM:
             model, tokenizer, prompt, max_tokens=req.max_tokens, sampler=make_sampler(temp=0.0)
         ):
             text += last.text
+            if on_text is not None and last.text:
+                on_text(last.text)
         stop = "max_tokens" if last is not None and last.finish_reason == "length" else "end_turn"
         usage = {"input_tokens": last.prompt_tokens, "output_tokens": last.generation_tokens} if last else {}
         return LLMResponse(
@@ -243,7 +260,7 @@ class ClaudeLLM:
     def identity(self) -> dict[str, Any]:
         return {"backend": "claude", "model": self.cfg.model, "effort": self.cfg.effort}
 
-    def complete(self, req: LLMRequest) -> LLMResponse:
+    def complete(self, req: LLMRequest, on_text: OnText | None = None) -> LLMResponse:
         import anthropic
         import httpx2
 
@@ -264,6 +281,8 @@ class ClaudeLLM:
         )
         for attempt in range(RETRIES + 1):
             attempt_start = time.perf_counter()
+            if attempt and on_text is not None:
+                on_text(None)  # the retried call streams from the start again
             try:
                 with self._client.beta.messages.stream(
                     model=self.cfg.model,
@@ -276,9 +295,13 @@ class ClaudeLLM:
                 ) as stream:
                     # a stream can stall with the connection open (server pings keep the read
                     # timeout from firing), so give each call a wall-clock deadline
-                    for _ in stream:
+                    for event in stream:
                         if time.perf_counter() - attempt_start > CALL_DEADLINE_S:
                             raise TimeoutError(f"no complete response in {CALL_DEADLINE_S}s")
+                        if on_text is not None and getattr(event, "type", None) == "content_block_delta":
+                            delta = event.delta
+                            if getattr(delta, "type", None) == "text_delta":
+                                on_text(delta.text)
                     msg = stream.get_final_message()
                 break
             except transient as e:
