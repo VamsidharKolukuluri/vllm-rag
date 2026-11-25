@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vllm-rag</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-row">
+    <div class="brand">
+      <img src="/static/icon.svg" alt="" width="22" height="22">
+      <span class="name">vllm-rag</span>
+      <span class="tag">version-aware answers about vLLM</span>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="ask" aria-selected="true">Ask</button>
+      <button role="tab" data-tab="recorded" aria-selected="false">Recorded examples</button>
+      <button role="tab" data-tab="results" aria-selected="false">Results</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="status-line" class="status-line" aria-live="polite"></div>
+
+  <!-- Ask -->
+  <section id="tab-ask" class="tab" role="tabpanel">
+    <form id="ask-form" class="ask card">
+      <label for="question" class="label">Question, error message or issue text</label>
+      <textarea id="question" rows="4" maxlength="6000" required
+        placeholder="e.g. AttributeError: 'PosixPath' object has no attribute 'startswith' when loading a model"></textarea>
+      <div class="ask-row">
+        <div class="field">
+          <label for="version" class="label">Your vLLM version <span class="muted">(optional)</span></label>
+          <input id="version" list="versions" placeholder="e.g. 0.8.5" autocomplete="off" spellcheck="false">
+          <datalist id="versions"></datalist>
+        </div>
+        <label class="toggle" id="llm-toggle">
+          <input type="checkbox" id="use-llm" checked>
+          <span id="llm-toggle-text">Generate an answer</span>
+        </label>
+        <button type="submit" id="ask-btn" class="primary">Ask</button>
+      </div>
+      <div class="examples" id="examples">
+        <span class="muted">Try:</span>
+      </div>
+      <p id="llm-note" class="note" hidden></p>
+    </form>
+
+    <div id="ask-out" hidden>
+      <div id="version-note" class="version-note"></div>
+      <article id="answer" class="answer card" hidden>
+        <div class="answer-head">
+          <h2>Answer</h2>
+          <span id="answer-state" class="pill"></span>
+        </div>
+        <div id="answer-body" class="md"></div>
+        <div id="answer-meta" class="meta-line"></div>
+      </article>
+      <div id="sources-head" class="sources-head">
+        <h2>Sources</h2>
+        <span id="sources-stage" class="muted"></span>
+      </div>
+      <div id="sources" class="groups"></div>
+      <div id="timings" class="timings"></div>
+    </div>
+  </section>
+
+  <!-- Recorded -->
+  <section id="tab-recorded" class="tab" role="tabpanel" hidden>
+    <p class="lede">Answers recorded in the answer evals, replayed from the committed model responses: no API key needed.
+      Each shows the sources the model saw, its answer and the LLM judge's verdict against the gold answer.</p>
+    <div class="rec-controls card">
+      <select id="rec-run" aria-label="Recorded run"></select>
+      <input id="rec-filter" type="search" placeholder="Filter by text or issue number" aria-label="Filter">
+      <select id="rec-verdict" aria-label="Verdict">
+        <option value="">All verdicts</option>
+        <option value="correct">Correct</option>
+        <option value="partial">Partial</option>
+        <option value="incorrect">Incorrect</option>
+        <option value="abstained">Declined</option>
+      </select>
+      <span id="rec-count" class="muted"></span>
+    </div>
+    <div id="rec-missing" class="card note" hidden></div>
+    <div class="rec-layout" id="rec-layout">
+      <ul id="rec-list" class="rec-list card" aria-label="Recorded questions"></ul>
+      <div id="rec-detail" class="rec-detail"></div>
+    </div>
+  </section>
+
+  <!-- Results -->
+  <section id="tab-results" class="tab" role="tabpanel" hidden>
+    <div id="results"></div>
+  </section>
+</main>
+
+<footer class="wrap foot muted">
+  Local server. Retrieval: per-source BM25 over vLLM docs (per release), release notes and resolved issues.
+  Sources link to their originals on docs.vllm.ai and GitHub.
+</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>

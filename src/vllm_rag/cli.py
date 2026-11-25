@@ -590,6 +590,26 @@ def ask(
         typer.echo(f"(cited sources that don't exist: {a.invalid_citations})", err=True)
 
 
+@app.command()
+def serve(
+    host: Annotated[str, typer.Option(help="Address to bind (loopback by default)")] = "127.0.0.1",
+    port: Annotated[int, typer.Option(help="Port (0 = any free port)")] = 8765,
+    config: RagConfigOpt = Path("config/rag.yaml"),
+    answer_config: Annotated[
+        Path,
+        typer.Option(help="Answer pipeline used when an LLM is available (default: the recommended ANS-10)"),
+    ] = Path("config/experiments/answer_claude_bullets.yaml"),
+    no_llm: Annotated[
+        bool, typer.Option("--no-llm", help="Retrieval only, even if ANTHROPIC_API_KEY is set")
+    ] = False,
+    open_browser: Annotated[bool, typer.Option("--open", help="Open the page in the browser")] = False,
+) -> None:
+    """Local web UI: ask a question, see the sources, stream the answer (http://127.0.0.1:8765)."""
+    from .web.app import serve as serve_web
+
+    serve_web(config, answer_config, host, port, not no_llm, open_browser, echo=typer.echo)
+
+
 @eval_app.command("answers")
 def eval_answers(
     name: Annotated[str, typer.Option(help="Results go to data/eval/answers/<name>/")],
