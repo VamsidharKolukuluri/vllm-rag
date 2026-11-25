@@ -291,6 +291,42 @@ def _stratum(row: dict) -> str:
     return f"{topic}|{row['answer_confidence'] or 'na'}|{'ver' if row['detected_version'] else 'nover'}"
 
 
+def sheet_row(r: dict, stratum: str | None = None) -> dict:
+    """One label-sheet row for an eval candidate (labels empty)."""
+    ans = r.get("accepted_answer") or {}
+    return {
+        "id": r["id"],
+        "url": r["url"],
+        "stratum": stratum if stratum is not None else _stratum(r),
+        "title": r["title"],
+        "question": (r.get("question") or "")[:3000],
+        "accepted_answer": (ans.get("body") or "")[:2000],
+        "answer_role": ans.get("role"),
+        "answer_confidence": r.get("answer_confidence"),
+        "linked_prs": "; ".join(f"#{p['number']} {p['title']}" for p in r.get("linked_prs") or []),
+        "detected_version": r.get("detected_version"),
+        "fixed_in": ", ".join(r.get("fixed_in") or []),
+        "candidates": "",
+        "answerable_y_n": "",
+        "gold_answer": "",
+        "gold_sources": "",
+        "applies_to_versions": "",
+        "notes": "",
+        "labelled_by": "",
+    }
+
+
+def label_sheet_for_ids(candidates: list[dict], ids: list[str]) -> list[dict]:
+    """The sheet rows for exactly these candidate ids, sorted by id: rebuilds the sheet a set of
+    committed labels was made on, instead of re-sampling (which depends on the whole candidate
+    pool and so drifts when the corpus is rebuilt). Raises if an id is not a candidate."""
+    by_id = {c["id"]: c for c in candidates}
+    missing = sorted(set(ids) - set(by_id))
+    if missing:
+        raise ValueError(f"{len(missing)} labelled ids are not eval candidates, e.g. {missing[:5]}")
+    return [sheet_row(by_id[i]) for i in sorted(set(ids))]
+
+
 def build_label_sheet(candidates: list[dict], size: int, rng: random.Random) -> list[dict]:
     """Stratified sample: topic x answer confidence x has-version, proportional with a floor of 1."""
     strata: dict[str, list[dict]] = defaultdict(list)
@@ -316,32 +352,7 @@ def build_label_sheet(candidates: list[dict], size: int, rng: random.Random) -> 
         rows = strata[key][:]
         rng.shuffle(rows)
         picked += [(key, r) for r in rows[: quotas[key]]]
-    out = []
-    for key, r in sorted(picked, key=lambda kr: kr[1]["id"]):
-        ans = r.get("accepted_answer") or {}
-        out.append(
-            {
-                "id": r["id"],
-                "url": r["url"],
-                "stratum": key,
-                "title": r["title"],
-                "question": (r.get("question") or "")[:3000],
-                "accepted_answer": (ans.get("body") or "")[:2000],
-                "answer_role": ans.get("role"),
-                "answer_confidence": r.get("answer_confidence"),
-                "linked_prs": "; ".join(f"#{p['number']} {p['title']}" for p in r.get("linked_prs") or []),
-                "detected_version": r.get("detected_version"),
-                "fixed_in": ", ".join(r.get("fixed_in") or []),
-                "candidates": "",
-                "answerable_y_n": "",
-                "gold_answer": "",
-                "gold_sources": "",
-                "applies_to_versions": "",
-                "notes": "",
-                "labelled_by": "",
-            }
-        )
-    return out
+    return [sheet_row(r, key) for key, r in sorted(picked, key=lambda kr: kr[1]["id"])]
 
 
 def write_label_sheet(rows: list[dict], path: Path) -> None:

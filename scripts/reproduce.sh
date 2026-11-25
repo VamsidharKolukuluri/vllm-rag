@@ -42,6 +42,8 @@ PY
 uv run vllm-rag index build
 uv run vllm-rag eval build-sets
 if [[ -f reference/labels.csv ]]; then  # committed labels -> data/eval/labelled.jsonl
+  # the sheet rows for exactly the labelled ids (re-sampling can pick other questions)
+  uv run vllm-rag eval sheet-from-labels reference/labels.csv
   uv run vllm-rag eval apply-labels reference/labels.csv
   uv run vllm-rag eval import-labels
 fi
@@ -85,7 +87,7 @@ same_json data/eval/rewrite_retrieval_result.json reference/rewrite_retrieval_re
 # ANS-10b: ANS-8 vs ANS-10 on a fresh 250-question set (data/eval_fresh/), drawn from the eval
 # candidates not in the first set and labelled before any answer ran. Replay and check exactly.
 F=config/experiments/fresh_rag.yaml
-[ -f data/eval_fresh/label_sheet.csv ] || uv run vllm-rag eval build-fresh-sheet > /dev/null
+uv run vllm-rag eval sheet-from-labels reference/labels_fresh.csv --config "$F" > /dev/null
 uv run vllm-rag eval apply-labels reference/labels_fresh.csv --config "$F" > /dev/null
 uv run vllm-rag eval import-labels --config "$F" > /dev/null
 uv run vllm-rag eval import-llm-cache reference/llm_responses_fresh.jsonl.gz > /dev/null

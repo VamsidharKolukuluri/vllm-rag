@@ -421,6 +421,43 @@ def eval_export_labels(
     typer.echo(f"wrote {len(labels)} labelled rows to {out}")
 
 
+@eval_app.command("sheet-from-labels")
+def eval_sheet_from_labels(
+    src: Annotated[
+        Path, typer.Argument(help="Committed labels (CSV or JSONL) whose ids define the sheet")
+    ] = Path("reference/labels.csv"),
+    config: RagConfigOpt = Path("config/rag.yaml"),
+) -> None:
+    """Write <eval_dir>/label_sheet.csv with the rows for exactly the ids in `src`, rebuilt from
+    eval_candidates.jsonl instead of re-sampled, so committed labels apply in a fresh clone.
+
+    Re-sampling (`build-sets`, `build-fresh-sheet`) depends on the whole candidate pool, so it
+    can pick other questions than the ones that were labelled. A sheet that already has exactly
+    these ids is kept; a sheet with other ids and labels on it is never overwritten (exit 1)."""
+    from .evals.datasets import label_sheet_for_ids, write_label_sheet
+    from .evals.labels import has_labels, read_sheet
+    from .ingest.schema import read_jsonl
+
+    cfg = _rag(config)
+    ids = [r["id"] for r in (read_jsonl(src) if src.suffix == ".jsonl" else read_sheet(src))]
+    sheet = cfg.eval_dir / "label_sheet.csv"
+    if sheet.exists():
+        existing = read_sheet(sheet)
+        if {r["id"] for r in existing} == set(ids):
+            typer.echo(json.dumps({"kept": str(sheet), "rows": len(existing)}))
+            return
+        if any(has_labels(r) for r in existing):
+            typer.echo(f"{sheet} has labels for other ids; move it away first", err=True)
+            raise typer.Exit(1)
+    try:
+        rows = label_sheet_for_ids(read_jsonl(cfg.corpus_dir / "eval_candidates.jsonl"), ids)
+    except ValueError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    write_label_sheet(rows, sheet)
+    typer.echo(json.dumps({"written": str(sheet), "rows": len(rows)}))
+
+
 @eval_app.command("apply-labels")
 def eval_apply_labels(
     src: Annotated[Path, typer.Argument(help="Labels as CSV (export-labels format) or JSONL")] = Path(
