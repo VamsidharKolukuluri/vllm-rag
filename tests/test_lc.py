@@ -73,6 +73,7 @@ def test_store_is_filled_from_the_existing_vectors_and_reopens_without_rebuildin
     assert emb.reused == len(CHUNKS) and emb.computed == 0 and HashedWords.calls == 0
     again = P.build_chroma(tmp_path / "chroma", docs, emb)
     assert again._collection.count() == len(CHUNKS) and emb.reused == len(CHUNKS), "second build is a no-op"
+    assert P.build_stats(tmp_path / "chroma")["reused"] == len(CHUNKS)
 
 
 def test_dense_retriever_filters_by_source_group_and_excluded_record(built):

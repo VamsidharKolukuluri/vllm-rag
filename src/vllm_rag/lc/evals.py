@@ -73,8 +73,16 @@ class LegCache:
 
     def __init__(self, path: Path) -> None:
         self.path = path
-        self.data: dict[str, dict[str, list[int]]] = json.loads(path.read_text()) if path.exists() else {}
-        self.seconds: dict[str, list[float]] = {}
+        saved = json.loads(path.read_text()) if path.exists() else {}
+        self.data: dict[str, dict[str, list[int]]] = saved.get("ranks", {})
+        # mean ms per query per leg, and BM25 build seconds: measured when a leg first runs
+        self.ms: dict[str, float] = saved.get("ms_per_query", {})
+        self.build: dict[str, float] = saved.get("build_seconds", {})
+
+    def save(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        out = {"ranks": self.data, "ms_per_query": self.ms, "build_seconds": self.build}
+        self.path.write_text(json.dumps(out))
 
     def run(self, leg: str, scope: str | None, todo: list[dict], retrieve) -> None:
         key = f"{leg}|{scope or 'all'}"
@@ -82,14 +90,14 @@ class LegCache:
         missing = [it for it in todo if it["id"] not in have]
         if not missing:
             return
+        t0 = time.perf_counter()
         for n, it in enumerate(missing, 1):
-            t = time.perf_counter()
             have[it["id"]] = retrieve(it)
-            self.seconds.setdefault(key, []).append(time.perf_counter() - t)
             if n % 100 == 0:
                 log.info("%s: %d / %d", key, n, len(missing))
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(self.data))
+        if len(missing) == len(todo):  # a resumed, partial leg would not give a fair mean
+            self.ms[key] = round(1000 * (time.perf_counter() - t0) / len(missing), 2)
+        self.save()
 
     def get(self, leg: str, scope: str | None, item: dict) -> list[int]:
         return self.data[f"{leg}|{scope or 'all'}"][item["id"]]
@@ -122,7 +130,7 @@ def retrieve_legs(cfg: RagConfig, items: list[dict], docs, chroma, cache: LegCac
             t = time.perf_counter()
             scoped = [d for d in docs if scope is None or d.metadata["group"] == scope]
             lexical = P.bm25_retriever(scoped, depth + 50, tokenizer)
-            cache.seconds[f"build {key}"] = [time.perf_counter() - t]
+            cache.build[key] = round(time.perf_counter() - t, 1)
             log.info("built %s over %d chunks in %.0fs", key, len(scoped), time.perf_counter() - t)
             run(f"bm25({flavor})", scope, lambda ex, r=lexical: r)
             del lexical
@@ -247,9 +255,7 @@ def run_lc_eval(
     embeddings = P.ReusedEmbeddings(
         P.hf_embeddings(cfg.embedding), [c["text"] for c in store.chunks], vectors
     )
-    t = time.perf_counter()
     chroma = P.build_chroma(cfg.index_dir / "chroma", docs, embeddings)
-    chroma_seconds = round(time.perf_counter() - t, 1)
 
     items = load_items(cfg, limit)
     out_dir = cfg.eval_dir / "results" / name
@@ -268,24 +274,13 @@ def run_lc_eval(
         "checks": {
             "embedding_parity": embedding_parity(embeddings, store, vectors),
             "chroma_vs_exact": ann_overlap(items, cache, embeddings, cfg, vectors, store),
-            "document_vectors": {"reused": embeddings.reused, "computed": embeddings.computed},
+            "chroma_build": P.build_stats(cfg.index_dir / "chroma"),
         },
         "ms_per_query": {
-            "langchain": {
-                k: round(1000 * mean(v), 2)
-                for k, v in sorted(cache.seconds.items())
-                if not k.startswith("build")
-            },
+            "langchain": dict(sorted(cache.ms.items())),
             "hand_built": hand_built_latency(cfg, items, store, vectors, embeddings),
         },
-        "build_seconds": {
-            "chroma": chroma_seconds,
-            **{
-                k.removeprefix("build "): round(v[0], 1)
-                for k, v in cache.seconds.items()
-                if k.startswith("build")
-            },
-        },
+        "build_seconds": dict(sorted(cache.build.items())),
         "provenance": {
             "rag_config_sha256": cfg.config_sha256,
             "chunks_sha256": index_manifest["chunks"]["sha256"],
@@ -344,18 +339,18 @@ def render(summary: dict[str, Any]) -> str:
         f"- Chroma (HNSW) top 10 against exact search with the same query vector: "
         f"{100 * c['chroma_vs_exact']['mean_overlap_at_10']:.1f}% overlap over "
         f"{c['chroma_vs_exact']['queries']} queries.",
-        f"- Document vectors reused from the index: {c['document_vectors']['reused']}; "
-        f"computed fresh: {c['document_vectors']['computed']}.",
+        f"- Chroma was filled in {c['chroma_build']['seconds']} s with {c['chroma_build']['reused']} "
+        f"vectors reused from the existing index and {c['chroma_build']['computed']} computed fresh.",
         "",
         "## Milliseconds per query",
         "",
-        "| leg and scope | LangChain |",
+        "| leg, source scope | LangChain |",
         "|---|---:|",
-        *[f"| {k} | {v} |" for k, v in summary["ms_per_query"]["langchain"].items()],
+        *[f"| {k.replace('|', ', ')} | {v} |" for k, v in summary["ms_per_query"]["langchain"].items()],
         "",
         f"Hand-built, all sources: BM25 {summary['ms_per_query']['hand_built']['bm25']} ms, dense search "
-        f"{summary['ms_per_query']['hand_built']['dense_search_only']} ms (query embedding excluded; the "
-        "LangChain dense figure includes it).",
+        f"{summary['ms_per_query']['hand_built']['dense_search_only']} ms (query embedding excluded). The "
+        "LangChain dense figures include embedding the query the first time it is seen, on CPU.",
         "",
     ]
     return "\n".join(lines)

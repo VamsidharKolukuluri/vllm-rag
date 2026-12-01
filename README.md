@@ -371,6 +371,60 @@ questions through the tools' own code path:
 Not measured yet: end-to-end answer quality of an agent using these tools vs. the same agent
 without them. That needs paid agent runs on the eval set and is left for a budgeted follow-up.
 
+## The same retrieval in LangChain
+
+`src/vllm_rag/lc/` rebuilds the retrieval stack from stock LangChain components and scores it
+on the same 519 questions, with the same scoring code, paired against the recorded hand-built
+run. Chunks, embedding model and document vectors are identical on both sides, so the
+differences come from the retrieval components alone.
+
+| step | hand-built (`rag/`) | LangChain (`lc/`) |
+|---|---|---|
+| lexical | bm25s, stopwords + Snowball stemming | `BM25Retriever` (rank_bm25) |
+| dense | exact numpy search | `Chroma` (HNSW) + `HuggingFaceEmbeddings` |
+| hybrid | reciprocal rank fusion | `EnsembleRetriever` |
+| source filter | mask applied before ranking | one BM25 index per source group; Chroma `where` |
+| leakage guard | excluded record ids | a `BaseRetriever` wrapper; Chroma `$nin` |
+
+```bash
+uv sync --extra langchain
+uv run vllm-rag lc eval --reference     # ~1 min to fill Chroma, ~20 min to score; resumable
+uv run vllm-rag lc ask "Is the Harmony streaming tool-call bug fixed?"   # LCEL chain, needs ANTHROPIC_API_KEY
+```
+
+MRR@10 on the 133 answerable held-out questions (`labelled`, per-source lists). Δ is LangChain
+minus hand-built on the same questions, with a paired bootstrap 95% CI. All four sets, both
+variants and recall@5 are in [reference/langchain_compare.md](reference/langchain_compare.md).
+
+| retriever | LangChain | hand-built | Δ MRR@10 |
+|---|---:|---:|---:|
+| dense (Chroma) | 0.438 | 0.438 | 0.000 [0.000, 0.000] |
+| BM25, LangChain's default tokenizer | 0.278 | 0.495 | −0.216 [−0.296, −0.136] |
+| BM25, same tokenizer as hand-built | 0.466 | 0.495 | −0.029 [−0.063, +0.004] |
+| hybrid, default tokenizer | 0.406 | 0.474 | −0.068 [−0.137, −0.001] |
+| hybrid, same tokenizer | 0.469 | 0.474 | −0.005 [−0.025, +0.015] |
+
+What the comparison shows:
+- **Dense retrieval ports exactly.** `HuggingFaceEmbeddings` reproduces the stored vectors
+  (cosine 1.0 on 200 sampled chunks), and Chroma's approximate top 10 overlaps exact search by
+  99.1%. Per-source dense scores are identical on all four sets.
+- **The default BM25 tokenizer is the expensive default.** `BM25Retriever` splits on
+  whitespace, with no lowercasing, stopwords or stemming. That costs 0.22 MRR on the real
+  questions and takes the engine-argument set from 0.454 to 0.000 in the mixed list. Passing
+  the hand-built tokenizer as `preprocess_func` recovers it to within noise on both real-question
+  sets. A small gap stays on the synthetic sets (−0.09 on engine arguments), where the two
+  BM25 variants (Okapi and bm25s's default) rank near-ties differently.
+- **It is not always worse.** On release lookups in one mixed list, the default tokenizer
+  beats the hand-built one (+0.040 for BM25, +0.134 for hybrid): those questions quote release
+  notes nearly word for word, and exact tokens match them best.
+- **BM25 speed.** `BM25Retriever` takes 590 to 780 ms per query over all 81,806 chunks,
+  against about 2 to 3 ms for bm25s, because rank_bm25 scores every document in Python.
+- **What the stock components do not give you.** `BM25Retriever` has no filter argument, so
+  source lists need one index per group and the leakage guard needs a wrapper retriever. The
+  docs version filter is not ported, and the `lc ask` chain is a demonstration: the evaluated
+  answer pipeline (version-aware prompt, one version per docs page, citation checks,
+  abstention) stays in `rag/answer.py`.
+
 ## Web UI
 
 `vllm-rag serve` starts a local page on 127.0.0.1 for asking questions and seeing what the
@@ -500,6 +554,8 @@ src/vllm_rag/rag/answer.py   numbered sources, prompts, citation + abstention pa
 src/vllm_rag/rag/source_select.py  LLM source selection from a deeper pool (ANS-7/8)
 src/vllm_rag/rag/release_view.py   a release shown as its best-matching bullets (ANS-10)
 src/vllm_rag/mcp_server.py   MCP server: retrieval tools for coding agents (vllm-rag-mcp)
+src/vllm_rag/lc/             the retrieval stack in LangChain (BM25Retriever, Chroma, EnsembleRetriever),
+                             its paired eval against the hand-built run, and an LCEL answer chain
 src/vllm_rag/web/            local web UI (vllm-rag serve): stdlib server + static page, streamed answers
 src/vllm_rag/llm/            LLM backends (MLX, Claude), response cache, export/import, spend cap
 src/vllm_rag/evals/          eval-set derivation, label sheet round trip, metrics + bootstrap,

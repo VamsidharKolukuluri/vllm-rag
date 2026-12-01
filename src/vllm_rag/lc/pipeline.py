@@ -17,7 +17,9 @@ Everything here needs `uv sync --extra langchain`.
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
+import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
@@ -35,6 +37,7 @@ log = logging.getLogger(__name__)
 GROUP_OF = {"docs": "docs", "issue": "threads", "discussion": "threads", "release_notes": "release_notes"}
 GROUPS = ("docs", "threads", "release_notes")
 COLLECTION = "vllm_chunks"
+BUILD_STATS = "build_stats.json"
 ADD_BATCH = 4000  # Chroma caps one upsert at a few thousand rows
 
 
@@ -135,10 +138,23 @@ def build_chroma(persist_dir: Path, docs: Sequence[Document], embeddings: Embedd
         return store
     if have:
         store.reset_collection()
+    t = time.perf_counter()
     for start in range(0, len(docs), ADD_BATCH):
         store.add_documents(list(docs[start : start + ADD_BATCH]))
         log.info("chroma: %d / %d", min(start + ADD_BATCH, len(docs)), len(docs))
+    stats = {
+        "chunks": len(docs),
+        "seconds": round(time.perf_counter() - t, 1),
+        "reused": getattr(embeddings, "reused", 0),
+        "computed": getattr(embeddings, "computed", len(docs)),
+    }
+    (persist_dir / BUILD_STATS).write_text(json.dumps(stats))
     return store
+
+
+def build_stats(persist_dir: Path) -> dict[str, Any]:
+    path = persist_dir / BUILD_STATS
+    return json.loads(path.read_text()) if path.exists() else {}
 
 
 def chroma_filter(group: str | None, exclude: Sequence[str] = ()) -> dict[str, Any] | None:
