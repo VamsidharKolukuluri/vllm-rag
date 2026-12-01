@@ -411,12 +411,12 @@ What the comparison shows:
 - **The default BM25 tokenizer is the expensive default.** `BM25Retriever` splits on
   whitespace, with no lowercasing, stopwords or stemming. That costs 0.22 MRR on the real
   questions and takes the engine-argument set from 0.454 to 0.000 in the mixed list. Passing
-  the hand-built tokenizer as `preprocess_func` recovers it to within noise on both real-question
-  sets. A small gap stays on the synthetic sets (−0.09 on engine arguments), where the two
+  the hand-built tokenizer as `preprocess_func` recovers it to within noise on the per-source
+  lists of both real-question sets. A small gap stays on the synthetic sets (−0.09 on engine arguments), where the two
   BM25 variants (Okapi and bm25s's default) rank near-ties differently.
 - **It is not always worse.** On release lookups in one mixed list, the default tokenizer
-  beats the hand-built one (+0.040 for BM25, +0.134 for hybrid): those questions quote release
-  notes nearly word for word, and exact tokens match them best.
+  beats the hand-built one (+0.040 for BM25, +0.134 for hybrid): my reading, not tested, is that those
+  questions quote release notes nearly word for word, so exact tokens match them best.
 - **BM25 speed.** `BM25Retriever` takes 590 to 780 ms per query over all 81,806 chunks,
   against about 2 to 3 ms for bm25s, because rank_bm25 scores every document in Python.
 - **What the stock components do not give you.** `BM25Retriever` has no filter argument, so
