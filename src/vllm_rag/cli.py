@@ -235,6 +235,8 @@ index_app = typer.Typer(no_args_is_help=True, help="Chunk the corpus and build r
 eval_app = typer.Typer(no_args_is_help=True, help="Build eval sets and run retrieval evals.")
 app.add_typer(index_app, name="index")
 app.add_typer(eval_app, name="eval")
+lc_app = typer.Typer(no_args_is_help=True, help="The retrieval pipeline rebuilt with LangChain.")
+app.add_typer(lc_app, name="lc")
 RagConfigOpt = Annotated[
     Path, typer.Option("--config", help="RAG config (config/rag.yaml or an experiment YAML).")
 ]
@@ -909,3 +911,51 @@ def eval_verify_answers(
 
 if __name__ == "__main__":
     app()
+
+
+@lc_app.command("eval")
+def lc_eval(
+    name: Annotated[str, typer.Option(help="Results go to data/eval/results/<name>/")] = "langchain",
+    against: Annotated[str, typer.Option(help="Recorded hand-built run to pair against")] = "v4_relabel",
+    config: RagConfigOpt = Path("config/rag.yaml"),
+    limit: Annotated[int, typer.Option(help="Only the first n items of each set (0 = all)")] = 0,
+    reference: Annotated[bool, typer.Option(help="Also write reference/langchain_compare.{json,md}")] = False,
+) -> None:
+    """Build the Chroma store and BM25 retrievers, score them on the eval sets, compare."""
+    from .lc.evals import render, run_lc_eval
+
+    summary = run_lc_eval(_rag(config), name, against, limit or None)
+    text = render(summary)
+    if reference:
+        Path("reference/langchain_compare.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
+        Path("reference/langchain_compare.md").write_text(text)
+    typer.echo(text)
+
+
+@lc_app.command("ask")
+def lc_ask(
+    question: str,
+    model: Annotated[str, typer.Option(help="Claude model for the answer")] = "claude-haiku-5-5",
+    config: RagConfigOpt = Path("config/rag.yaml"),
+) -> None:
+    """Answer one question with the LCEL chain (needs ANTHROPIC_API_KEY and `lc eval` run once)."""
+    import numpy as np
+    from langchain_anthropic import ChatAnthropic
+
+    from .lc import chain as C
+    from .lc import pipeline as P
+    from .rag.indexes import ChunkStore
+
+    cfg = _rag(config)
+    store = ChunkStore.load(cfg.index_dir / "chunks.jsonl")
+    docs = P.to_documents(store.chunks)
+    vectors = np.load(cfg.index_dir / "dense" / "embeddings.npy")
+    emb = P.ReusedEmbeddings(P.hf_embeddings(cfg.embedding), [c["text"] for c in store.chunks], vectors)
+    chroma = P.build_chroma(cfg.index_dir / "chroma", docs, emb)
+    chain = C.answer_chain(
+        C.per_group_retriever(C.hybrid_retrievers(docs, chroma)), ChatAnthropic(model=model, max_tokens=1000)
+    )
+    out = chain.invoke(question)
+    typer.echo(out["answer"] + "\n")
+    for i, d in enumerate(out["sources"], 1):
+        typer.echo(f"[{i}] {d.metadata['title']}  {d.metadata['url']}")
